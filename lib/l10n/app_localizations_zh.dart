@@ -107,6 +107,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get generatorTooltip => '密码生成器';
 
   @override
+  String get navGenerator => '生成器';
+
+  @override
   String get passwordGenerator => '密码生成器';
 
   @override
@@ -137,6 +140,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get allItems => '全部条目';
+
+  @override
+  String get navItems => '条目';
 
   @override
   String get favorites => '收藏';
@@ -251,6 +257,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get favoriteSubtitle => '将此条目标记为收藏';
+
+  @override
+  String get unfavorite => '取消收藏';
 
   @override
   String get saveChanges => '保存更改';
@@ -699,6 +708,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get healthReport => '密码健康报告';
+
+  @override
+  String get navHealth => '健康';
 
   @override
   String get healthScore => '健康评分';

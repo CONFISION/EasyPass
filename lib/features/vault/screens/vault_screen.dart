@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../adapters/secure_clipboard.dart';
 import '../../../client/api_providers.dart';
 import '../../../data/models/entry_type.dart';
 import '../../../data/models/vault_item.dart';
@@ -14,6 +14,7 @@ import '../../settings/screens/agent_access_screen.dart';
 import '../providers/vault_provider.dart';
 import '../widgets/entry_card.dart';
 import '../widgets/entry_type_bits.dart';
+import 'vault_screen_compact.dart';
 
 /// 文件夹可选图标（持久化在 `folders.icon` 的稳定名字上）。
 ///
@@ -61,8 +62,28 @@ class VaultScreen extends ConsumerWidget {
   /// part in the "both dividers share one height" coupling.
   static const double _typeFilterHeight = 48;
 
+  /// 窄屏（手机）与桌面布局的分界宽度（逻辑像素）。
+  ///
+  /// 720 落在手机横屏（约 640–700dp）之上、Windows 原生最小窗口 900px 之下：
+  /// 手机 / 小平板走底部导航，桌面端保持原来的两栏布局，互不打扰。
+  static const double _compactBreakpoint = 720;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // 用 LayoutBuilder 而不是 MediaQuery：宽度约束就是本页真正拿到的宽度，
+    // 嵌在别的容器里（测试 / 分栏）也不会误判。
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < _compactBreakpoint) {
+          return const VaultScreenCompact();
+        }
+        return _buildDesktop(context, ref);
+      },
+    );
+  }
+
+  /// ≥720dp 的桌面布局：与手机适配前完全一致（侧边栏 + 工具栏 + 类型筛选）。
+  Widget _buildDesktop(BuildContext context, WidgetRef ref) {
     final showFavorites = ref.watch(showFavoritesProvider);
     final folderName = ref.watch(selectedFolderNameProvider);
     final selectedType = ref.watch(selectedEntryTypeProvider);
@@ -182,7 +203,7 @@ class VaultScreen extends ConsumerWidget {
                 onPressed: () {
                   showSearch(
                     context: context,
-                    delegate: _VaultSearchDelegate(
+                    delegate: VaultSearchDelegate(
                       // SearchDelegate 的 searchFieldLabel 是无 context 的
                       // getter，拿不到 AppLocalizations，所以文案从外面传。
                       searchHint: l10n.searchHint,
@@ -419,7 +440,7 @@ class VaultScreen extends ConsumerWidget {
   Future<void> _copyPassword(BuildContext context, VaultItem item) async {
     final password = item.loginOrEmpty.password;
     if (password.isEmpty) return;
-    await Clipboard.setData(ClipboardData(text: password));
+    await SecureClipboard.copySecret(password);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(AppLocalizations.of(context).passwordCopied)),
@@ -958,14 +979,18 @@ class VaultScreen extends ConsumerWidget {
 
 // ─── Search Delegate ─────────────────────────────────────
 
-class _VaultSearchDelegate extends SearchDelegate<String?> {
+/// 保险库搜索页（桌面工具栏与手机 AppBar 共用）。
+///
+/// 公开而不是私有：窄屏布局 [VaultScreenCompact] 也必须走同一份搜索实现，
+/// 否则桌面 / 手机两套搜索的文案、前缀提示、结果卡片会各长一个样。
+class VaultSearchDelegate extends SearchDelegate<String?> {
   /// Hint of the search field (`l10n.searchHint`), forwarded to the base
   /// constructor: [SearchDelegate.searchFieldLabel] is a context-free field and
   /// cannot reach `AppLocalizations` on its own.
   ///
   /// [onEditEntry] / [onDeleteEntry] 由保险库页提供：搜索路由先关闭自己，
   /// 再让页面处理（页面上下文在搜索关闭后依然有效）。
-  _VaultSearchDelegate({
+  VaultSearchDelegate({
     required String searchHint,
     this.onEditEntry,
     this.onDeleteEntry,
@@ -1102,7 +1127,7 @@ class _VaultSearchDelegate extends SearchDelegate<String?> {
 
 /// 条目右键 / ⋮ 的浮窗菜单（编辑 / 删除），返回 `'edit'` / `'delete'` / null。
 ///
-/// 抽成顶层函数的原因：保险库列表与搜索页（`_VaultSearchDelegate`，独立的
+/// 抽成顶层函数的原因：保险库列表与搜索页（`VaultSearchDelegate`，独立的
 /// full-screen route）必须弹**同一个**菜单 —— 文案、图标、危险色不能分叉。
 /// 用 `showMenu` 而不是 `showModalBottomSheet`：桌面用户对右键的预期是光标旁
 /// 的小菜单，底部弹窗还要把视线移到屏幕底部（用户明确否决过）。

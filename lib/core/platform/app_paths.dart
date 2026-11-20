@@ -63,6 +63,17 @@ abstract final class AppPaths {
     return exeDir;
   }
 
+  /// 显式指定数据目录（移动端 / 宿主注入）。
+  ///
+  /// 桌面沿用「exe 旁 / 核心在 core\ 子目录时取父目录」那套解析；移动端没有
+  /// exe 概念，由 UI 层在 main() 里通过 MethodChannel 取到 noBackupFilesDir 后
+  /// 注入 —— 数据库层与核心都从 AppPaths 取路径，不必各自认识平台细节。
+  ///
+  /// 必须在任何 AppDatabase / AppPaths.databaseFile 访问**之前**调用。
+  static void configureDataDirectory(Directory directory) {
+    _cachedDataDirectory = directory;
+  }
+
   /// 测试钩子。生产代码**绝不**调用。
   @visibleForTesting
   static void debugResetAppPathsCacheForTesting() {
@@ -81,7 +92,13 @@ abstract final class AppPaths {
   /// bridge contract.
   static File get daemonInfoFile {
     final localAppData = Platform.environment['LOCALAPPDATA'];
-    return File('$localAppData\\EasyPass\\daemon.json');
+    if (localAppData != null && localAppData.trim().isNotEmpty) {
+      return File('$localAppData\\EasyPass\\daemon.json');
+    }
+    // 非 Windows（移动端内嵌模式）：没有 LOCALAPPDATA，退到数据目录。
+    // 内嵌模式本来就不写发现文件；这条兜底只为让"误触 CoreDiscovery"时
+    // 拿到一个合法路径而不是 "null\EasyPass\daemon.json"。
+    return File(p.join(dataDirectory.path, 'daemon.json'));
   }
 
   /// 智能体专属密钥的 DPAPI 落盘文件。

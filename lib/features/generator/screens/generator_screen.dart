@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../adapters/secure_clipboard.dart';
 import '../../../l10n/app_localizations.dart';
 import '../providers/generator_provider.dart';
 
@@ -73,10 +73,11 @@ class GeneratorScreen extends ConsumerWidget {
                 child: FilledButton.icon(
                   onPressed: state.generatedPassword.isEmpty
                       ? null
-                      : () {
-                          Clipboard.setData(
-                            ClipboardData(text: state.generatedPassword),
+                      : () async {
+                          await SecureClipboard.copySecret(
+                            state.generatedPassword,
                           );
+                          if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(l10n.passwordCopiedExcl),

@@ -290,6 +290,12 @@ abstract class AppLocalizations {
   /// **'Password Generator'**
   String get generatorTooltip;
 
+  /// No description provided for @navGenerator.
+  ///
+  /// In en, this message translates to:
+  /// **'Generator'**
+  String get navGenerator;
+
   /// No description provided for @passwordGenerator.
   ///
   /// In en, this message translates to:
@@ -349,6 +355,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All Items'**
   String get allItems;
+
+  /// No description provided for @navItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Items'**
+  String get navItems;
 
   /// No description provided for @favorites.
   ///
@@ -565,6 +577,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mark this entry as favorite'**
   String get favoriteSubtitle;
+
+  /// No description provided for @unfavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from favorites'**
+  String get unfavorite;
 
   /// No description provided for @saveChanges.
   ///
@@ -1375,6 +1393,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Password Health Report'**
   String get healthReport;
+
+  /// No description provided for @navHealth.
+  ///
+  /// In en, this message translates to:
+  /// **'Health'**
+  String get navHealth;
 
   /// No description provided for @healthScore.
   ///

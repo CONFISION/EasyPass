@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'adapters/app_activity_guard.dart';
+import 'adapters/local_vault_api.dart';
+import 'client/api_providers.dart';
 import 'core/constants/app_constants.dart';
 import 'features/auth/screens/lock_screen.dart';
 import 'features/auth/screens/set_master_password_screen.dart';
@@ -150,6 +154,86 @@ class _ActivityTouchHostState extends ConsumerState<_ActivityTouchHost> {
   }
 }
 
+/// 移动端生命周期锁：退到后台立刻锁库，界面销毁时释放单进程 API。
+///
+/// 桌面**不包这一层**：桌面的钥匙在核心进程里，锁库由核心空闲计时器与
+/// `windows/runner` 的"关窗即锁"负责，UI 进程根本没有钥匙可清。
+///
+/// paused 在弹系统对话框（权限、生物识别、系统文件选择器）时也会触发。
+/// 文件选择等"已知会暂停"的调用方用 `AppActivityGuard.run` 包住，可以跳过
+/// **一次**暂停锁；但这个豁免有上限：超过 [externalActivityGrace] 仍没回到
+/// 前台，就当作真的离开，照常锁库 —— 否则用户从文件选择器按 Home 出去，
+/// 保险库会一直保持解锁。
+class VaultLifecycleLock extends ConsumerStatefulWidget {
+  const VaultLifecycleLock({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<VaultLifecycleLock> createState() => _VaultLifecycleLockState();
+}
+
+class _VaultLifecycleLockState extends ConsumerState<VaultLifecycleLock> {
+  /// "预期内暂停"的最大豁免时长。系统文件选择器停留超过这个时间还没回来，
+  /// 就认为用户真的离开了（例如在 picker 里按 Home 去干别的）。
+  static const Duration externalActivityGrace = Duration(seconds: 60);
+
+  late final AppLifecycleListener _listener;
+  Timer? _graceTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _listener = AppLifecycleListener(
+      onPause: _lockVault,
+      onResume: _cancelGraceTimer,
+      onDetach: _disposeVault,
+    );
+  }
+
+  void _lockVault() {
+    // 系统文件选择器等外部 Activity 会让 App paused，这不是用户离开。
+    // 文件选择调用方用 AppActivityGuard.run 包住，期间本次暂停不立即锁；
+    // 但只豁免 externalActivityGrace，超时仍会锁（见类注释）。
+    if (AppActivityGuard.isExpectingPause) {
+      _graceTimer?.cancel();
+      _graceTimer = Timer(externalActivityGrace, _forceLock);
+      return;
+    }
+    _forceLock();
+  }
+
+  void _cancelGraceTimer() {
+    _graceTimer?.cancel();
+    _graceTimer = null;
+  }
+
+  void _forceLock() {
+    _graceTimer = null;
+    // 锁失败说明会话本身已不可用；下一次读写会按锁定态重新处理。
+    unawaited(ref.read(vaultApiProvider).lock());
+  }
+
+  void _disposeVault() {
+    final api = ref.read(vaultApiProvider);
+    // 只有单进程实现需要显式关库；桌面实现（CoreVaultApi）的进程生命周期
+    // 归核心自己管，这里不能误伤。
+    if (api is LocalVaultApi) {
+      unawaited(api.dispose());
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelGraceTimer();
+    _listener.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 class EasyPassApp extends ConsumerWidget {
   const EasyPassApp({super.key});
 
@@ -209,9 +293,14 @@ class EasyPassApp extends ConsumerWidget {
       // 首次启动的浏览器集成提示与"二次启动抬窗"监听都只服务于 Linux 移植版，
       // 本分支已移除（见 `linux` 分支）；Windows 的宿主注册由安装器负责、单实例由
       // 原生 Mutex 闸门负责，UI 侧不需要再挂任何 Host。
-      builder: (context, child) => AgentApprovalHost(
-        child: _ActivityTouchHost(child: child ?? const SizedBox.shrink()),
-      ),
+      builder: (context, child) {
+        final content = AgentApprovalHost(
+          child: _ActivityTouchHost(child: child ?? const SizedBox.shrink()),
+        );
+        // 桌面直接返回 child，生命周期锁只在移动端生效。
+        if (!Platform.isAndroid && !Platform.isIOS) return content;
+        return VaultLifecycleLock(child: content);
+      },
     );
   }
 

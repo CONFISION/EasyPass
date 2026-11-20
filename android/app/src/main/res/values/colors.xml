@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 品牌主色（与 Flutter 的 ColorScheme.fromSeed(0xFF1A73E8) 同源）：
+         启动窗口用它，避免冷启动时闪一帧白底。 -->
+    <color name="brand_blue">#1A73E8</color>
+</resources>

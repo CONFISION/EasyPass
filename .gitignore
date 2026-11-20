@@ -21,6 +21,8 @@ docs/*
 !docs/release-*.md
 dist/
 .codegraph/
+# 本地素材（图标设计源图 / 生成脚本），不参与构建
+/picture/
 
 # IntelliJ related
 *.iml

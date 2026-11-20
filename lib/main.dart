@@ -4,14 +4,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'app.dart';
+import 'adapters/android_platform.dart';
 import 'adapters/flutter_secret_store.dart';
+import 'adapters/local_vault_api.dart';
+import 'app.dart';
+import 'client/api_providers.dart';
+import 'core/platform/app_paths.dart';
 import 'core/storage/secret_store.dart';
 import 'data/services/font_discovery_service.dart';
 import 'features/desktop_single_instance/desktop_single_instance.dart';
 import 'features/desktop_tray/desktop_tray.dart';
 
 Future<void> main() async {
+  // 手机与桌面是两套启动模型：桌面的钥匙在独立核心进程里，手机没有核心，
+  // 直接把 UI 接到单进程 LocalVaultApi。先按平台分派，再各自走完整流程。
+  if (Platform.isAndroid || Platform.isIOS) {
+    await _bootstrapMobile();
+    return;
+  }
+  await _bootstrapDesktop();
+}
+
+/// 桌面启动：调用顺序必须与历史 main() 逐项一致。
+Future<void> _bootstrapDesktop() async {
   // 浏览器桥接 host 安装/卸载/状态 CLI（`--install-browser-host` /
   // `--uninstall-browser-host` / `--browser-host-status`）。
   //
@@ -79,6 +94,32 @@ Future<void> main() async {
   installDesktopTray();
 
   runApp(const ProviderScope(child: EasyPassApp()));
+}
+
+/// 移动端启动：没有核心进程、托盘、单实例；用单进程 [LocalVaultApi]。
+Future<void> _bootstrapMobile() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // 数据目录必须由宿主明确给出：解析失败就退出，绝不回退到临时目录。
+  final dataDirectory = await resolveAndroidDataDirectory();
+  if (dataDirectory == null) {
+    // 当前只有 Android 接了通道；iOS 走这里属于"未实现"，必须显式失败。
+    stderr.writeln(
+      'easypass: 当前移动平台（${Platform.operatingSystem}）没有可用的数据目录。',
+    );
+    await stdout.flush();
+    await stderr.flush();
+    exit(1);
+  }
+  AppPaths.configureDataDirectory(dataDirectory);
+
+  final api = await LocalVaultApi.open();
+  runApp(
+    ProviderScope(
+      overrides: [vaultApiProvider.overrideWithValue(api)],
+      child: const EasyPassApp(),
+    ),
+  );
 }
 
 // ─── Browser-host installer CLI ─────────────────────────────────────────────

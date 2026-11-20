@@ -90,11 +90,19 @@ dependencies:
 # `LookupSystem("sqlite3")`，而 Windows 没有系统 libsqlite3，于是 `flutter test`
 # 一次 206 个用例失败在 "Failed to load dynamic library 'sqlite3.dll'"。
 # 一句话：`source` 必须是 map 形式或整段不存在，**不要写成裸 system**。
+# android 也走 system：安卓的 sqlite3 由 sqlite3_flutter_libs 的 AAR 打包成
+# libsqlite3.so（按 App 的 native 库目录加载），不需要 build hook 再去 GitHub
+# 下载预编译二进制。本机（以及很多内网环境）访问不到 GitHub，走默认下载会在
+# `flutter build apk` 阶段直接失败。
+#
+# 注意仍然是 **map 形式**：一旦写成裸 `source: system`，Windows 也会去找系统
+# 的 sqlite3，`flutter test` 会整片失败（见上面的坑位说明）。
 hooks:
   user_defines:
     sqlite3:
       source:
         linux: system
+        android: system
 
 dev_dependencies:
   flutter_test:

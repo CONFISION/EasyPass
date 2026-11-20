@@ -113,6 +113,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get generatorTooltip => 'Password Generator';
 
   @override
+  String get navGenerator => 'Generator';
+
+  @override
   String get passwordGenerator => 'Password Generator';
 
   @override
@@ -143,6 +146,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get allItems => 'All Items';
+
+  @override
+  String get navItems => 'Items';
 
   @override
   String get favorites => 'Favorites';
@@ -257,6 +263,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get favoriteSubtitle => 'Mark this entry as favorite';
+
+  @override
+  String get unfavorite => 'Remove from favorites';
 
   @override
   String get saveChanges => 'Save Changes';
@@ -717,6 +726,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get healthReport => 'Password Health Report';
+
+  @override
+  String get navHealth => 'Health';
 
   @override
   String get healthScore => 'Health Score';

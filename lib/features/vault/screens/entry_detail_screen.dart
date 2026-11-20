@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../adapters/secure_clipboard.dart';
 import '../../../client/api_providers.dart';
 import '../../../client/vault_api.dart';
 import '../../../core/crypto/ssh_key_service.dart';
@@ -431,9 +431,10 @@ class _EntryDetailBody extends ConsumerWidget {
   // ─── 通用动作 ─────────────────────────────────────────
 
   /// 显式用户动作触发的复制；空值不复制，也不弹提示。
-  void _copyToClipboard(BuildContext context, String value) {
+  Future<void> _copyToClipboard(BuildContext context, String value) async {
     if (value.trim().isEmpty) return;
-    Clipboard.setData(ClipboardData(text: value));
+    await SecureClipboard.copySecret(value);
+    if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(AppLocalizations.of(context).fieldCopied)),
     );
@@ -670,7 +671,7 @@ class _SecretCardState extends State<_SecretCard> {
     // 复制机密与显示机密同级：没显示过就先验证主密码。
     if (!_revealed && !await _verifyMasterPassword()) return;
     if (!mounted) return;
-    await Clipboard.setData(ClipboardData(text: widget.secret));
+    await SecureClipboard.copySecret(widget.secret);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(AppLocalizations.of(context).fieldCopied)),
@@ -997,8 +998,9 @@ class _TotpCardState extends State<_TotpCard> {
         IconButton(
           icon: const Icon(Icons.copy, size: 20),
           tooltip: l10n.totpCopyTooltip,
-          onPressed: () {
-            Clipboard.setData(ClipboardData(text: _code));
+          onPressed: () async {
+            await SecureClipboard.copySecret(_code);
+            if (!context.mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(l10n.fieldCopied)),
             );

@@ -12,6 +12,13 @@ analyzer:
     - build/**
     - windows/**
     - linux/**
+    - android/**
+  errors:
+    # Flutter 3.47 起 flutter/material.dart 被标记弃用（迁往 package:material_ui）。
+    # 这是 SDK 层面的整仓迁移，和本次改动无关：不忽略的话仓库里 38 个未修改的
+    # 文件都会刷 info，flutter analyze 直接退出 1，挡掉真正的错误。
+    # 迁移完成后再删掉这一行。
+    deprecated_member_use: ignore
 include: package:flutter_lints/flutter.yaml
 
 linter:

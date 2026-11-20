@@ -1,10 +1,15 @@
+import 'dart:io' show Directory, File, Platform;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
+import '../../../adapters/app_activity_guard.dart';
 import '../../../app.dart';
 import '../../../client/api_providers.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../core/platform/app_paths.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../data/services/font_discovery_service.dart';
@@ -24,6 +29,9 @@ class SettingsScreen extends ConsumerWidget {
     final fontState = ref.watch(fontFamilyProvider);
     final fontSetting = fontState.valueOrNull;
     final themeMode = ref.watch(themeModeProvider);
+    // MCP 端点只跑在桌面核心上；手机没有可配对的本地智能体，整组设置（含
+    // 它自己的分隔线）在移动端直接不渲染，避免点进去看到不可用的页面。
+    final isMobile = Platform.isAndroid || Platform.isIOS;
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsTitle)),
@@ -111,19 +119,21 @@ class SettingsScreen extends ConsumerWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _pickLanguage(context, ref),
                 ),
-                const Divider(),
-                _buildSectionHeader(context, l10n.agentAccessSection),
-                ListTile(
-                  leading: const Icon(Icons.smart_toy_outlined),
-                  title: Text(l10n.agentAccessTitle),
-                  subtitle: Text(l10n.agentAccessSubtitle),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const AgentAccessScreen(),
+                if (!isMobile) ...[
+                  const Divider(),
+                  _buildSectionHeader(context, l10n.agentAccessSection),
+                  ListTile(
+                    leading: const Icon(Icons.smart_toy_outlined),
+                    title: Text(l10n.agentAccessTitle),
+                    subtitle: Text(l10n.agentAccessSubtitle),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AgentAccessScreen(),
+                      ),
                     ),
                   ),
-                ),
+                ],
                 // 「智能体活动」入口已移到侧边栏（回收站上方），且只在总开关
                 // 打开时出现 —— 设置里不再重复一份。
                 const Divider(),
@@ -445,8 +455,9 @@ class SettingsScreen extends ConsumerWidget {
     if (format == null || !context.mounted) return;
 
     try {
-      // 文件名与对话框标题仍由 UI 决定；**内容与落盘由核心负责** —— UI 只把
-      // FilePicker 给出的绝对路径传过去（`VaultApi.exportVault`）。
+      // 文件名与对话框标题仍由 UI 决定；**内容与落盘由核心负责**。桌面把
+      // FilePicker 返回的绝对路径交给 exportVault；移动端 SAF 没有可写的真实
+      // 路径，先导出到私有临时文件，再由 FilePicker 通过 bytes 写入用户选择。
       // `format` 的取值与核心一致：plain / encrypted / bitwarden。
       final String baseName;
       final String dialogTitle;
@@ -469,11 +480,47 @@ class SettingsScreen extends ConsumerWidget {
           '${now.day.toString().padLeft(2, '0')}';
       final filename = '${baseName}_$date.json';
 
-      final path = await FilePicker.platform.saveFile(
-        dialogTitle: dialogTitle,
-        fileName: filename,
-        type: FileType.custom,
-        allowedExtensions: ['json'],
+      final isMobile = Platform.isAndroid || Platform.isIOS;
+      if (isMobile) {
+        // 移动端 FilePicker.saveFile 返回的是 SAF 的 content:// URI，核心只能
+        // 写真实文件路径，所以先导出到应用私有目录，再把 bytes 交给
+        // FilePicker 由它通过 SAF 写入用户选中的位置。
+        final tempFile = await _createTempFile('exports', filename);
+        try {
+          await ref.read(vaultApiProvider).exportVault(format, tempFile.path);
+          final bytes = await tempFile.readAsBytes();
+          final savedPath = await AppActivityGuard.run(
+            () => FilePicker.platform.saveFile(
+              dialogTitle: dialogTitle,
+              fileName: filename,
+              bytes: bytes,
+              type: FileType.custom,
+              allowedExtensions: ['json'],
+            ),
+          );
+          if (savedPath != null && context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(l10n.vaultExportedTo(savedPath))),
+            );
+          }
+        } finally {
+          // 导出文件（尤其 plain JSON）只应短暂落在私有目录，导出后立刻删。
+          try {
+            if (await tempFile.exists()) await tempFile.delete();
+          } catch (_) {
+            // 清理失败不影响已经完成的导出，不在 UI 上打扰用户。
+          }
+        }
+        return;
+      }
+
+      final path = await AppActivityGuard.run(
+        () => FilePicker.platform.saveFile(
+          dialogTitle: dialogTitle,
+          fileName: filename,
+          type: FileType.custom,
+          allowedExtensions: ['json'],
+        ),
       );
 
       if (path == null || !context.mounted) return;
@@ -500,6 +547,7 @@ class SettingsScreen extends ConsumerWidget {
 
   void _importVault(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context);
+    final isMobile = Platform.isAndroid || Platform.isIOS;
 
     // 先问来源 —— EasyPass 自己的备份 vs Bitwarden 迁移，两者的冲突语义不同
     // （前者沿用原 id、后者一律新建），不能靠嗅探替用户猜。
@@ -599,17 +647,45 @@ class SettingsScreen extends ConsumerWidget {
 
     if (confirmed != true || !context.mounted) return;
 
+    File? tempImportFile;
     try {
-      final result = await FilePicker.platform.pickFiles(
-        dialogTitle: l10n.pickImportFileTitle,
-        type: FileType.custom,
-        allowedExtensions: [extension],
-      );
+      // 移动端 SAF 的 path 不是可读的真实路径，必须让 FilePicker 把 bytes
+      // 读进内存，再落到核心能访问的临时文件；桌面沿用原来的 path 分支。
+      final FilePickerResult? result;
+      if (isMobile) {
+        result = await AppActivityGuard.run(
+          () => FilePicker.platform.pickFiles(
+            dialogTitle: l10n.pickImportFileTitle,
+            type: FileType.custom,
+            allowedExtensions: [extension],
+            withData: true,
+          ),
+        );
+      } else {
+        result = await AppActivityGuard.run(
+          () => FilePicker.platform.pickFiles(
+            dialogTitle: l10n.pickImportFileTitle,
+            type: FileType.custom,
+            allowedExtensions: [extension],
+          ),
+        );
+      }
 
       if (result == null || result.files.isEmpty || !context.mounted) return;
 
-      final path = result.files.single.path;
-      if (path == null || path.isEmpty) return;
+      final picked = result.files.single;
+      String path;
+      if (isMobile) {
+        final bytes = picked.bytes;
+        if (bytes == null) return;
+        tempImportFile = await _createTempFile('imports', picked.name);
+        await tempImportFile.writeAsBytes(bytes, flush: true);
+        path = tempImportFile.path;
+      } else {
+        final pickedPath = picked.path;
+        if (pickedPath == null || pickedPath.isEmpty) return;
+        path = pickedPath;
+      }
 
       // 走哪条导入路径在**读文件之前**就定了：Bitwarden 的 JSON 若是加密导出，
       // 交给导入器报"请改用未加密导出"，比在这里硬猜更准确。
@@ -657,7 +733,27 @@ class SettingsScreen extends ConsumerWidget {
           ),
         );
       }
+    } finally {
+      if (tempImportFile != null) {
+        try {
+          await tempImportFile.delete();
+        } catch (_) {
+          // 临时文件可能已被系统清理，删除失败不影响导入结果。
+        }
+      }
     }
+  }
+
+  /// 在应用数据目录下建一个临时文件（移动端 SAF 不提供核心可写的真实路径）。
+  static Future<File> _createTempFile(String subdir, String filename) async {
+    final dir = Directory(p.join(AppPaths.dataDirectory.path, subdir));
+    await dir.create(recursive: true);
+    return File(
+      p.join(
+        dir.path,
+        '${DateTime.now().microsecondsSinceEpoch}_${p.basename(filename)}',
+      ),
+    );
   }
 
   /// 导入来源 → `VaultApi.importVault` 的 `format`。

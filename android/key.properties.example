@@ -1,0 +1,16 @@
+# EasyPass Android 发布签名模板。
+# 复制成 android/key.properties 再填写；该文件已被 android/.gitignore 忽略，
+# 真实密码和 keystore 严禁入库、严禁打进 APK。
+
+# keystore 文件路径：建议写绝对路径；相对路径以 android/app/ 为基准。
+# Windows 示例用正斜杠，避免 properties 文件把反斜杠当转义符。
+storeFile=C:/keys/easypass-upload.jks
+
+# keystore 密码（keytool 的 -storepass）。
+storePassword=change-me
+
+# 发布 key 的别名（keytool 的 -alias）。
+keyAlias=upload
+
+# 发布 key 的密码（keytool 的 -keypass）。
+keyPassword=change-me
