@@ -4,10 +4,15 @@ Guidance for AI agents working in this repository. 以**当前代码**为准；�
 
 ## Project Overview
 
-EasyPass 是本地优先的密码管理器（类 Bitwarden），Windows 桌面端，Flutter + 纯 Dart 核心服务。
+EasyPass 是本地优先的密码管理器（类 Bitwarden）。**Windows 桌面端 + Android 手机端**，Flutter 编写；桌面端是「纯 Dart 核心服务 + 纯客户端 UI」，手机端是单进程直连。
 
-- **核心架构**：`easypass_core` 是独立、常驻、无窗口的 Dart AOT 进程，**唯一**持有保险库
+- **核心架构（Windows）**：`easypass_core` 是独立、常驻、无窗口的 Dart AOT 进程，**唯一**持有保险库
   与密钥；Flutter UI 是纯客户端（`lib/client/**` → `VaultApi`）；托盘只属于 UI。
+- **移动端（Android）**：没有核心进程——`LocalVaultApi`（`lib/adapters/`）在 UI 进程内直接复用同一套
+  数据层与加密实现（`VaultRepository` + `CryptoService` + `MasterPasswordVerifier` + `ExportImportService`），
+  数据落在 `noBackupFilesDir`；**生物识别解锁**把 vaultKey 存进系统钥匙串（Keystore 保护的
+  EncryptedSharedPreferences），BiometricPrompt 通过后才读。手机端**不提供**：MCP、浏览器扩展、
+  自动填充、三域会话。
 - **当前功能线 3.1.0**：四种条目（login / secure_note / identity / ssh_key）、文件夹图标、搜索前缀
   （`type:` / `folder:` / `url:`）、生成器、自动锁定、TOTP、健康报告、加密导出/导入 + Bitwarden 导入、
   浏览器扩展（native messaging）、**智能体访问（MCP）**、**回收站**。
@@ -34,16 +39,25 @@ flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # 改 tables.drift 后必须
 flutter gen-l10n                                            # 改 lib/l10n/*.arb 后必须
 flutter analyze --no-pub                                    # 门禁
-flutter test --no-pub                                       # 门禁；当前 853 例（以后以实跑输出为准；§13 有计数命令）
+flutter test --no-pub                                       # 门禁；当前 891 例（以后以实跑输出为准；§13 有计数命令）
 flutter build windows                                       # 完整构建（含核心 + x86 桥 + 运行库）
+flutter build apk --debug                                   # Android（先看下面的构建环境说明）
 ```
 
 - **`flutter build windows` 是完整构建**：`windows/runner/CMakeLists.txt` 的 POST_BUILD 会调
   `tool/build_core.ps1`，把 `core\easypass_core.exe` 与 `lib\sqlite3.dll` 摊平进 Release。不要再手动跑
   `tool/build_core.ps1`。只调 UI 可跳过核心：`flutter build windows -- -DEASYPASS_SKIP_CORE_BUILD=ON`。
-- **Windows 原生构建由用户执行**（`flutter build windows` / `flutter run -d windows` / 安装包 / 签名 /
-  上传）。agent 负责到构建前的一切（改代码、analyze/test、lint、语法检查、文档），然后交出确切命令与
+- **Windows / Android 的最终构建由用户执行**（`flutter build windows` / `flutter build apk` / 安装包 /
+  签名 / 上传）。agent 负责到构建前的一切（改代码、analyze/test、lint、语法检查、文档），然后交出确切命令与
   验收要点。`cmd /c windows\runner\check_syntax.bat` 可在 agent 侧验证 C++ 改动（不调 MSBuild）。
+- **安卓构建环境（本机实测，2026-11-20）**：① 系统 JDK 27 会让 Gradle 9.3.1 的 Kotlin DSL 报
+  `Unresolved reference 'run'/'file'/'plugins'` —— 必须用 Android Studio 自带 JBR 21
+  （`JAVA_HOME=C:\Program Files\Android\Android Studio\jbr`）；② scoop 的 `GRADLE_USER_HOME` 里
+  gradle-9.3.1 发行包解压不完整（连最小 Kotlin DSL 工程都 `NoSuchMethodError`），改用
+  `~/.gradle_easypass`；③ `android/app/build.gradle.kts` 把 compileSdk 抬到 36（file_picker 的传递依赖
+  `flutter_plugin_android_lifecycle` 的 AAR metadata 要求），AGP 升到 9.1.1。①② 已封装进
+  `tool/build_android.ps1`（`-Release` / `-SplitPerAbi`）。**release 缺 `android/key.properties` 会 fail fast**
+  （本地真要 debug 签名测试包时加 `-PallowDebugSigning=true`）。
 - **打包字体是子集（不是原版）**：`assets/fonts/` 里两个 Maple Mono 各 **~5.17MB**（GB2312 **汉字**全量 +
   App UI 文案字符 + 基础拉丁/标点；原字体本身缺的少量 GB2312 符号不覆盖）；完整原版每字重 ~19.7MB，
   只在 git 历史里。GB2312 之外的字/繁体由系统字体**逐字回退**（可读，字形不同）。重新生成：
@@ -89,16 +103,28 @@ lib/data/                      database（tables.drift / database.dart / databas
 lib/features/                  UI（不得 import drift / database / repositories / 会话密钥；architecture_boundary_test 守着）
                                vault（列表/详情/编辑/回收站 + providers）、settings（含 agent_access_provider / agent_audit_screen /
                                agent_approval_host）、auth、generator、health、desktop_{tray,integration,autostart,single_instance}
+lib/adapters/                  平台适配层（**唯一允许 import Flutter 插件**的目录）：flutter_secret_store / local_vault_api /
+                               local_vault_session / biometric_unlock / secure_clipboard / android_platform / app_activity_guard
 lib/l10n/                      app_en.arb（源）/ app_zh.arb（中文）+ gen-l10n 产物
 tool/build_core.ps1            核心构建；tool/probe_core.dart 核心探针；tool/ui_probe/ 真机验收（真实输入 + MCP 冒烟，仅本地 Release 构建）
+tool/build_android.ps1         安卓构建包装（JBR 21 + 干净 GRADLE_USER_HOME）；-Release / -SplitPerAbi
 browser_extension/             Chrome MV3 扩展 + 32 位 native host（x86 桥）
 windows/                       Flutter Windows runner（含托盘/单实例/关闭即锁的 C++ 胶水；源码必须纯 ASCII）
+android/                       Android 工程：MainActivity（数据目录 MethodChannel + FLAG_SECURE）、图标/启动页、
+                               备份排除、AppCompat 主题（local_auth 要求）、release 签名脚手架
 installer/                     Inno Setup 安装包与发布产物收集
 docs/                          技术规范（入库 3 份）+ 本地文档
 ```
 
-**Data flow**：浏览器扩展 → native messaging → x86 桥 → 回环 TCP（协议 5，加密+双向证明）→ 核心；
+**Data flow（Windows）**：浏览器扩展 → native messaging → x86 桥 → 回环 TCP（协议 5，加密+双向证明）→ 核心；
 Flutter UI → `VaultApi`（`lib/client`）→ 回环 TCP → 核心。核心独占 SQLite（`easypass.db`），UI 无数据库句柄。
+
+**移动端形态（Android）**：`main.dart` 按平台分派——桌面走 `CoreVaultApi`（协议 5 连核心），Android 走
+`LocalVaultApi`（同进程直连 `VaultRepository` + `CryptoService`，**无核心进程、无 socket、无 INTERNET 权限**）。
+数据目录由 MethodChannel `com.easypass.app/paths` 取 `noBackupFilesDir` 后 `AppPaths.configureDataDirectory()`
+注入；`<720dp` 用 `VaultScreenCompact`（底部导航/长按+⋮菜单），`≥720dp` 仍是桌面两栏；`VaultLifecycleLock`
+在 paused 锁库（`AppActivityGuard` 给文件选择器等外部 Activity 60s 豁免上限）。生物识别：`lib/adapters/biometric_unlock.dart`
+把 vaultKey 存 `flutter_secure_storage`（Keystore 保护），`local_auth` 通过后才读。
 
 **会话域**：`ui` / `bridge` / `agent` 各一份密钥副本。UI 锁定会同时锁 bridge，**不锁 agent**
 （智能体零介入）；`agent` 域由 DPAPI 包裹的专属密钥在核心启动时自动解封（校验 `vault.keyId`，
@@ -164,7 +190,9 @@ FAB 放在 body 的 Stack+Positioned（否则 floating SnackBar 会被抬高）�
 - `lib/core_service/agent_actions.dart` — 11 个工具实现 + `_gate` + `precheck` + 审批后重校验 + 审计；
   `agent_access_policy.dart` 纯函数判定（`entryOpen` → `typeExposed` 硬闸）。
 - `lib/features/vault/screens/vault_screen.dart` — 主界面（侧边栏/工具栏/列表/右键浮窗/搜索 delegate）。
-- `lib/app.dart` — 路由、`snackBarTheme`、活动上报。
+- `lib/adapters/local_vault_api.dart` — 手机端 `VaultApi` 实现（单进程直连；含生物识别开关 / `unlockWithBiometric`）；
+  `biometric_unlock.dart` — `local_auth` 适配 + 钥匙串凭据存储；`local_vault_session.dart` — 单会话（锁时原地清零）。
+- `lib/app.dart` — 路由、`snackBarTheme`、活动上报、`VaultLifecycleLock`。
 - `windows/runner/**` — 托盘、单实例、**关窗即锁**（`WM_CLOSE` 先 `--lock`）；源码必须纯 ASCII。
 - `browser_extension/manifest.json` — 扩展 ID 由 `key` 固定，四处契约（见 Pitfalls）。
 
@@ -177,7 +205,9 @@ FAB 放在 body 的 Stack+Positioned（否则 floating SnackBar 会被抬高）�
 - 注释中英混排；**`windows/runner/**` 纯 ASCII**（cl.exe 按 ANSI 代码页编译，`/WX` 会把 C4819 变失败）。
 - UI 文案全部走 `lib/l10n/app_en.arb` + `app_zh.arb`，改完 `flutter gen-l10n`。
 - 错误：服务层返回 bool + `errorMessage`，或抛异常由调用方处理；bridge 动作沿用 `error` 字符串字段。
-- 平台差异集中在 `features/desktop_*` 与 `core/platform`；Dart 侧 `Platform.isWindows` 不要散落 UI。
+- 平台差异集中在 `features/desktop_*`、`core/platform` 与 `lib/adapters/**`；Dart 侧 `Platform.isWindows` 不要散落 UI。
+- **`lib/adapters/**` 是唯一允许 import Flutter 插件（`flutter_secure_storage` / `local_auth`）的目录**；
+  `lib/core`、`lib/core_service`、`lib/mcp` 仍不得 import Flutter（architecture_boundary_test 守着）。
 - 不写"历史包袱"注释；注释解释**为什么**（当前约束），不记录版本演变。
 
 ## Versioning
@@ -238,6 +268,17 @@ agent 交付前仍需本地跑：`flutter analyze --no-pub`、`flutter test --no
 - **条目右键菜单只有一份**：`_showEntryContextMenu`（`vault_screen.dart` 顶层），主列表与搜索 delegate 共用；
   搜索页先 `close(context, null)` 再把编辑/删除交回页面。
 - **`pubspec.yaml` 的 sqlite3 hook 必须是 map 形式或整段省略**；裸 `source: system` 会让测试集体失败。
+  **Android 必须显式写 `android: system`**（用 `sqlite3_flutter_libs` AAR 里的 `libsqlite3.so`）；
+  不写会走默认的 GitHub 预编译下载，本机访问不到 GitHub 时 `flutter build apk` 直接失败。
+- **安卓构建三坑**：JDK 27 编不了 Gradle 的 Kotlin DSL（换 Studio 自带 JBR 21）；scoop 的
+  `GRADLE_USER_HOME` 里 gradle-9.3.1 解压不完整（换 `~/.gradle_easypass`）；`file_picker` 的传递依赖要求
+  `compileSdk ≥ 36`（已改 `maxOf(flutter.compileSdkVersion, 36)`）。三者都已封装进 `tool/build_android.ps1`。
+- **BiometricPrompt 的安卓前置条件**：`MainActivity` 必须继承 `FlutterFragmentActivity`；主题必须是
+  `Theme.AppCompat.*`（Android 8 及以下不换会崩）；清单要有 `USE_BIOMETRIC`；生物识别弹窗会让 Activity
+  进入 paused，调用方必须用 `AppActivityGuard.run(...)` 包住，否则 `VaultLifecycleLock` 会先把库锁掉。
+- **安卓数据库路径**：`AppPaths.configureDataDirectory()` 由 MethodChannel 取 `noBackupFilesDir` 注入，
+  **不要**用 `getDatabasesPath()` 或 exe 目录；`allowBackup=false` + `dataExtractionRules` + `backup_rules`
+  三件套缺一不可（密码库不进云备份）。
 - **`flutter build windows` 报 MSB3073** 通常是 `Release` 目录里的 `easypass.exe`/`easypass_core.exe` 锁住了
   DLL：先 `Get-Process easypass,easypass_core -EA SilentlyContinue | Stop-Process -Force`，并删过期的
   `%LOCALAPPDATA%\EasyPass\daemon.json`。

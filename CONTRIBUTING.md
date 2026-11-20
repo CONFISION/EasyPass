@@ -15,6 +15,9 @@ Requirements:
 - **Node.js** for the browser-extension self-checks.
 - No extra tooling for the checks below (they deliberately avoid MSBuild), but Inno
   Setup 7 if you want to build the installer yourself.
+- For **Android** builds: Android Studio (SDK 36 + build-tools 36) and its bundled JBR 21.
+  The JDK / `GRADLE_USER_HOME` pitfalls are in [AGENTS.md](AGENTS.md); use
+  `tool/build_android.ps1`.
 
 ```bash
 flutter pub get

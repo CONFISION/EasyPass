@@ -49,6 +49,27 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
   点击/滚轮驱动、MCP 传输冒烟与单工具调用、审批按钮颜色识别。只对本地 Release 构建使用，不参与 CI
   （CI 只做脚本语法检查），用于验证单测覆盖不到的真机行为（审批弹窗、剪贴板、HTTP 栈、进程间交互）。
 
+### Added — Android 端（同一版本号，未发版）
+
+- **Android 手机端（单进程）**：同一套 Flutter UI 与数据层，但**没有独立核心进程**——
+  LocalVaultApi 在 UI 进程内直接复用 VaultRepository / CryptoService /
+  MasterPasswordVerifier / ExportImportService；库文件落在 App 私有 noBackupFilesDir
+  （不进云备份、不随设备迁移）。无 socket、无 INTERNET 权限。
+- **手机布局**：<720dp 走 VaultScreenCompact（顶部搜索 + 列表 + FAB + 底部导航
+  条目/生成器/健康/设置；长按与 ⋮ 双入口：编辑 / 收藏 / 删除；AppBar 菜单含回收站与锁定）；
+  ≥720dp 保持桌面两栏布局不变。设置页在移动端隐藏「智能体访问」分组。
+- **生物识别解锁**：设置 → 生物识别解锁 开启后，打开应用默认弹系统指纹/面容，
+  主密码退为第二选择（点「使用主密码」才展开密码框）；vaultKey 存系统钥匙串
+  （Android Keystore 保护的 EncryptedSharedPreferences），BiometricPrompt 通过后才读；
+  改主密码自动失效旧凭据；文件选择器等外部 Activity 有 60s 豁免上限，避免误锁。
+- **安卓工程**：包名 com.easypass.app、minSdk 24 / targetSdk 36 / compileSdk 36、
+  AGP 9.1.1、应用图标与启动页沿用 Windows app_icon.ico、FLAG_SECURE 防截屏、
+  allowBackup=false + 备份规则、usesCleartextTraffic=false、release 签名脚手架
+  （缺 android/key.properties 时 fail fast）与 tool/build_android.ps1。
+- **测试**：新增 38 例（数据层 12 / 启动 4 / 生命周期 2 / 剪贴板 3 / 布局 4 / 生物识别 11 /
+  活动守卫 2 等），全量 891 例通过；真机（OnePlus PJA110 / Android 16）完成
+  「设主密码 → 建条目 → 杀进程 → 重开 → 指纹解锁 → 条目还在」验收。
+
 ### Changed
 
 - **智能体写 / 删**：新增新建、修改、删除（软删）、回收站列表与恢复。写/删/恢复在方式 1 下

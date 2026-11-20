@@ -2,12 +2,12 @@
 
 **中文版**: [README_zh.md](README_zh.md)
 
-A **local-first password manager for Windows** with a companion Chrome/Edge
-extension: an encrypted vault on your own machine, one-click auto-fill in the
-browser. Long-term goal: a self-hostable Bitwarden alternative.
+A **local-first password manager for Windows and Android** with a companion
+Chrome/Edge extension: an encrypted vault on your own machine, one-click
+auto-fill in the browser. Long-term goal: a self-hostable Bitwarden alternative.
 
 ![release](https://img.shields.io/badge/release-3.1.0-blue)
-![platform](https://img.shields.io/badge/platform-Windows-0078D6)
+![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-0078D6)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 ## What you get
@@ -35,6 +35,14 @@ browser. Long-term goal: a self-hostable Bitwarden alternative.
   **system clipboard** (plaintext never enters the model context; there is no reveal
   tool). Off by default; ask-every-time approval or trusted pass-through; every call is
   audited.
+- **Android app** — the same vault on your phone in a phone-shaped UI (bottom-navigation
+  layout, long-press / ⋮ entry actions). Runs as a **single process**: no core service,
+  no loopback socket, no INTERNET permission. The database lives in the app's
+  `noBackupFilesDir` and is excluded from cloud backup.
+- **Biometric unlock** — on Android, enable *Settings → Biometric unlock* once; the app
+  then opens straight into a system fingerprint / face prompt, with the master password
+  as the secondary option. The vault key is kept in the system keystore-backed secure
+  storage and only read after a successful BiometricPrompt.
 - **Local by design** — no account, no server, no telemetry; the master password is
   never stored (PBKDF2-HMAC-SHA256 + AES-256-CBC, see [SECURITY.md](SECURITY.md)).
 
@@ -53,6 +61,10 @@ Closing the window locks the vault; the tray offers `Exit UI Only` and
 `Exit UI and Stop Service`; on Windows a second launch just raises the existing
 window. Details: [docs/technical-spec.md](docs/technical-spec.md).
 
+**Android** takes a different shape: there is no separate core process. The UI process
+owns the vault directly (`LocalVaultApi` → the same repository / crypto code), and the
+app locks on `paused`. MCP, the browser extension and autofill are Windows-only.
+
 ## Install
 
 **Windows** — download `EasypassSetup.exe` from the
@@ -60,10 +72,14 @@ window. Details: [docs/technical-spec.md](docs/technical-spec.md).
 install, no administrator rights, optional start at logon. It is **not code-signed**,
 so SmartScreen may warn about an unknown publisher.
 
-> **Windows only.** The Linux desktop port is not part of this branch — it lives in
-> the `linux` branch of this repository.
+> **Windows + Android.** The Linux desktop port is not part of this branch — it lives
+> in the `linux` branch of this repository.
 
-The vault lives next to `easypass.exe` (`%LOCALAPPDATA%\Programs\EasyPass\`).
+The Windows vault lives next to `easypass.exe` (`%LOCALAPPDATA%\Programs\EasyPass\`).
+The Android vault lives in the app's private `noBackupFilesDir` (never in cloud backup).
+
+**Android** — there is no store release yet; build an APK (see below) and install it with
+`adb install -r build/app/outputs/flutter-apk/app-release.apk`.
 
 ## Build from source
 
@@ -73,6 +89,14 @@ flutter build windows    # → build\windows\x64\runner\Release\easypass.exe
 
 That one command also builds the x86 browser bridge and the core service. Stop a
 running EasyPass first: the build replaces files the UI and the core have open.
+
+Android (needs Android Studio's JBR 21 and a clean `GRADLE_USER_HOME` — build
+environment details in [AGENTS.md](AGENTS.md); the wrapper is `tool/build_android.ps1`):
+
+```powershell
+.\tool\build_android.ps1                 # debug APK
+.\tool\build_android.ps1 -Release        # release APK (needs android/key.properties)
+```
 
 ## Browser extension
 

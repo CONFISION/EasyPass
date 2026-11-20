@@ -1,4 +1,4 @@
-# EasyPass 技术规范（核心服务架构，3.1.0）
+# EasyPass 技术规范（系统架构，3.1.0）
 
 > **入库文档**（`.gitignore` 反向规则放行）。本文描述**当前代码**（版本 3.1.0、schema 5）。
 >
@@ -33,6 +33,38 @@ EasyPass 由**四个可执行形态**与一个数据库组成。核心设计：*
 **一切留在安装目录内**。数据坐标不受影响：`AppPaths` 会检查 exe 的父目录
 是否含 `easypass[.exe]`，命中则数据目录取父目录（`lib/core/platform/app_paths.dart`
 的 `_resolveDataDirectory`）。
+
+### 1.1 移动端形态（Android）
+
+Android 版**没有核心服务进程**：`easypass_core` 是为桌面设计的独立 AOT 可执行文件，
+安卓的 App 私有目录带 noexec，也没法像桌面那样拉起子进程。手机端改用 `LocalVaultApi`
+（`lib/adapters/local_vault_api.dart`）在 **UI 进程内**直接复用与核心完全相同的实现：
+
+| 复用件 | 作用 |
+| --- | --- |
+| `VaultRepository` + `VaultItemMapper` | 唯一的条目加解密口 |
+| `CryptoService` | PBKDF2 / AES / TOTP / SSH 密钥 |
+| `MasterPasswordVerifier` + `MasterPasswordRotation` | 主密码校验与原子轮换（同一份判据） |
+| `ExportImportService` | 导出/导入（与桌面同格式，库文件可互搬） |
+| `HealthService` | 健康报告 |
+
+- **数据位置**：`AppPaths.configureDataDirectory()` 由 MethodChannel
+  `com.easypass.app/paths` 取 `noBackupFilesDir` 后注入；库文件 `easypass.db` 在
+  `/data/user/0/com.easypass.app/no_backup/`，`allowBackup=false` + `dataExtractionRules`
+  + `backup_rules.xml` 三件套排除一切系统备份/迁移。
+- **会话**：`LocalVaultSession` 只持一把钥匙（`ui` 域语义），paused 立即锁库
+  （`VaultLifecycleLock`）；文件选择器等外部 Activity 通过 `AppActivityGuard` 获得
+  最多 60s 的豁免，超时仍锁。
+- **生物识别**：`BiometricUnlockStore` 把 vaultKey 的 base64 存进 `flutter_secure_storage`
+  （Android 上是 Keystore 保护的 EncryptedSharedPreferences），每次读取前必须通过
+  `local_auth` 的 BiometricPrompt。**安全边界**：这是「系统钥匙串 + 生物识别门禁」，
+  不是硬件绑定的 CryptoObject；与桌面「同一 OS 用户」等价，手机上是「同一 App 沙箱」，
+  同进程代码可绕过 UI 直接读密文，属于产品接受的边界。
+- **界面**：`<720dp` 用 `VaultScreenCompact`，`≥720dp` 沿用桌面两栏；设置页在移动端
+  隐藏「智能体访问」。手机端**不提供**：MCP、浏览器扩展、自动填充、三域会话、
+  `agent_audit`/配对。
+- **构建**：`android/`（Gradle 9.3.1 + AGP 9.1.1 + Kotlin 2.4.0，compileSdk 36，minSdk 24）；
+  构建环境要求与签名流程见 `docs/android-signing.md`（本地文档）与 `tool/build_android.ps1`。
 
 ---
 

@@ -15,7 +15,7 @@ in a public issue *without details*, so a private channel can be arranged.
 
 Helpful reports include:
 
-- the version (`pubspec.yaml` / the Settings screen) and platform (Windows),
+- the version (`pubspec.yaml` / the Settings screen) and platform (Windows / Android),
 - what an attacker gains and what they need to start (local file access? a malicious
   web page? a browser extension? physical access to an unlocked session?),
 - the smallest reproduction you have, and any log output — **with secrets redacted**.
@@ -57,6 +57,10 @@ the next tagged release; there are no backports to older minor versions.
   switch and type hard gate, the approval flow, and the `agent_audit` trail.
 - The bridge's trust boundary — e.g. whether a web page or another local process can
   obtain credentials it should not.
+- The Android build: the single-process vault (no core service), the database location
+  inside the app's `noBackupFilesDir`, backup exclusion (`allowBackup=false` +
+  `dataExtractionRules`), `FLAG_SECURE`, and the biometric unlock path (vault key stored
+  in Keystore-backed secure storage, read only after a successful BiometricPrompt).
 - Local privilege issues: writing outside the intended data directory, symlink
   handling, or a less-privileged process influencing the app.
 
@@ -311,9 +315,16 @@ roadmap and will change in future releases:
 - **A corrupted `daemon.json` fails closed.** `--lock` / `--shutdown` report failure and
   exit non-zero instead of assuming "no core"; the desktop app reports the core as
   unavailable rather than silently deleting the file and launching a second core.
-- **This branch ships Windows only.** The Linux desktop port lives in the `linux` branch
-  and is **not** covered by the security guarantees in this document. Windows is the
-  supported and verified platform.
+- **This branch ships Windows and Android.** The Linux desktop port lives in the `linux`
+  branch and is **not** covered by the security guarantees in this document. Windows and
+  Android are the supported and verified platforms.
+- **Android has no separate core process.** The vault and the key live in the UI process
+  (`LocalVaultApi`); the security boundary is the app sandbox, not a second process. The
+  database is in `noBackupFilesDir` and excluded from cloud backup. Biometric unlock keeps
+  the vault key in Keystore-backed secure storage and reads it only after a successful
+  BiometricPrompt — a *gate*, not a hardware-bound CryptoObject: code running inside the
+  app sandbox can bypass the UI and read the ciphertext, the same way a same-user process
+  can on Windows.
 - **Upgrading from 2.4.x leaves the old `--service` process alive for up to 10 minutes.**
   It exits on its own idle timer and will not delete the new core's `daemon.json`
   (port + pid are checked), and the installer asks it to close first; during that window
