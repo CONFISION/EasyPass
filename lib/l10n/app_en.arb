@@ -229,7 +229,12 @@
     }
   },
   "biometricUnlock": "Biometric Unlock",
-  "biometricUnlockSubtitle": "Use fingerprint to unlock",
+  "biometricUnlockButton": "Unlock with fingerprint",
+  "biometricUnlockTitle": "Biometric unlock",
+  "biometricUnlockSubtitle": "Quickly unlock your vault with fingerprint or face (credentials are stored in system secure storage)",
+  "biometricUnlockFailed": "Biometric verification failed. Use your master password instead.",
+  "biometricEnableFailed": "Could not enable biometric unlock. Try again later.",
+  "biometricUnavailable": "This device does not support biometrics or none is enrolled.",
   "biometricComingSoon": "Biometric unlock coming in a future update",
   "dataSection": "Data",
   "exportVault": "Export Vault",

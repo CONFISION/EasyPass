@@ -487,7 +487,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get biometricUnlock => 'Biometric Unlock';
 
   @override
-  String get biometricUnlockSubtitle => 'Use fingerprint to unlock';
+  String get biometricUnlockButton => 'Unlock with fingerprint';
+
+  @override
+  String get biometricUnlockTitle => 'Biometric unlock';
+
+  @override
+  String get biometricUnlockSubtitle =>
+      'Quickly unlock your vault with fingerprint or face (credentials are stored in system secure storage)';
+
+  @override
+  String get biometricUnlockFailed =>
+      'Biometric verification failed. Use your master password instead.';
+
+  @override
+  String get biometricEnableFailed =>
+      'Could not enable biometric unlock. Try again later.';
+
+  @override
+  String get biometricUnavailable =>
+      'This device does not support biometrics or none is enrolled.';
 
   @override
   String get biometricComingSoon =>

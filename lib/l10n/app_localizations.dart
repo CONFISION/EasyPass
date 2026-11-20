@@ -968,11 +968,41 @@ abstract class AppLocalizations {
   /// **'Biometric Unlock'**
   String get biometricUnlock;
 
+  /// No description provided for @biometricUnlockButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock with fingerprint'**
+  String get biometricUnlockButton;
+
+  /// No description provided for @biometricUnlockTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Biometric unlock'**
+  String get biometricUnlockTitle;
+
   /// No description provided for @biometricUnlockSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Use fingerprint to unlock'**
+  /// **'Quickly unlock your vault with fingerprint or face (credentials are stored in system secure storage)'**
   String get biometricUnlockSubtitle;
+
+  /// No description provided for @biometricUnlockFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Biometric verification failed. Use your master password instead.'**
+  String get biometricUnlockFailed;
+
+  /// No description provided for @biometricEnableFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not enable biometric unlock. Try again later.'**
+  String get biometricEnableFailed;
+
+  /// No description provided for @biometricUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This device does not support biometrics or none is enrolled.'**
+  String get biometricUnavailable;
 
   /// No description provided for @biometricComingSoon.
   ///

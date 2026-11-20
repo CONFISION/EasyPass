@@ -76,6 +76,7 @@ dependencies:
   # Share/Export
   share_plus: ^10.1.4
   file_picker: ^8.1.7
+  local_auth: ^3.0.2
 
 # sqlite3 hook —— **这不是 Windows 需要的配置**，它是给 git 的 `linux` 分支用的
 # （那边 linux/CMakeLists.txt 会把 sqlite3_flutter_libs 里的 sqlite.org 源码编成

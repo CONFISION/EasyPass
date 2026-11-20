@@ -89,6 +89,12 @@ android {
     }
 }
 
+dependencies {
+    // local_auth 的 BiometricPrompt 需要宿主主题是 Theme.AppCompat（见 styles.xml）；
+    // 这个依赖只提供主题与兼容类，不引入新的运行时服务。
+    implementation("androidx.appcompat:appcompat:1.7.0")
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

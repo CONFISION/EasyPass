@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
+import '../providers/biometric_provider.dart';
 
 class LockScreen extends ConsumerStatefulWidget {
   const LockScreen({super.key});
@@ -17,6 +18,27 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
+  bool _biometricEnrolled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // 不阻塞密码输入：先正常渲染主密码表单，异步探测完生物识别后再决定
+    // 是否补一个指纹按钮。
+    _loadBiometricEnrollment();
+  }
+
+  Future<void> _loadBiometricEnrollment() async {
+    final controller = ref.read(biometricUnlockProvider);
+    if (controller == null) return;
+    try {
+      final enrolled = await controller.isEnrolled;
+      if (!mounted) return;
+      setState(() => _biometricEnrolled = enrolled);
+    } catch (_) {
+      // 探测失败按未录入处理：主密码解锁永远可用，不能因此挡住表单。
+    }
+  }
 
   @override
   void dispose() {
@@ -36,6 +58,29 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       if (!success) {
         _passwordController.clear();
       }
+    }
+  }
+
+  /// 生物识别解锁：成功时不需要手动跳转，核心会广播 session unlocked，
+  /// authProvider / 路由会自己切回保险库。
+  Future<void> _unlockWithBiometric() async {
+    final controller = ref.read(biometricUnlockProvider);
+    if (controller == null) return;
+
+    setState(() => _isLoading = true);
+    var success = false;
+    try {
+      success = await controller.unlock();
+    } catch (_) {
+      success = false;
+    }
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).biometricUnlockFailed)),
+      );
     }
   }
 
@@ -61,6 +106,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
+    final biometricController = ref.watch(biometricUnlockProvider);
     final l10n = AppLocalizations.of(context);
     final errorMessage = authErrorMessage(l10n, authState.errorMessage);
     final theme = Theme.of(context);
@@ -155,6 +201,20 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                         : Text(l10n.unlock),
                   ),
                 ),
+                // 仅移动端且已录入生物识别时出现；controller 为 null 时
+                // 整个按钮不渲染，桌面版保持原样。
+                if (biometricController != null && _biometricEnrolled) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: FilledButton.tonalIcon(
+                      onPressed: _isLoading ? null : _unlockWithBiometric,
+                      icon: const Icon(Icons.fingerprint),
+                      label: Text(l10n.biometricUnlockButton),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

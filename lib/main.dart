@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'adapters/android_platform.dart';
+import 'adapters/biometric_unlock.dart';
 import 'adapters/flutter_secret_store.dart';
 import 'adapters/local_vault_api.dart';
 import 'app.dart';
@@ -114,6 +115,14 @@ Future<void> _bootstrapMobile() async {
   AppPaths.configureDataDirectory(dataDirectory);
 
   final api = await LocalVaultApi.open();
+  // 桌面端的 FlutterSecretStore 只用于迁移期读旧钥匙串；移动端这里用它保存
+  // 生物识别解锁凭据（系统 Keystore 保护的存储），钥匙永不落到库文件。
+  api.attachBiometricStore(
+    BiometricUnlockStore(
+      secretStore: const FlutterSecretStore(),
+      authenticator: LocalAuthBiometricAuthenticator(),
+    ),
+  );
   runApp(
     ProviderScope(
       overrides: [vaultApiProvider.overrideWithValue(api)],

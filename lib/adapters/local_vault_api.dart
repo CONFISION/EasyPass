@@ -22,6 +22,8 @@ import '../data/services/master_password_rotation.dart';
 import '../features/health/health_service.dart';
 import '../protocol/protocol.dart';
 
+import 'app_activity_guard.dart';
+import 'biometric_unlock.dart';
 import 'local_vault_session.dart';
 
 /// 单进程（移动端）[VaultApi] 实现：**没有核心进程、没有协议、没有传输层**。
@@ -72,6 +74,9 @@ class LocalVaultApi implements VaultApi {
 
   final StreamController<String> _changes = StreamController<String>.broadcast();
   final Uuid _uuid = const Uuid();
+
+  /// 移动端生物识别凭据存储；桌面/未注入时为 null。
+  BiometricUnlockStore? _biometric;
 
   bool _hasAuthMaterial = false;
 
@@ -146,6 +151,59 @@ class LocalVaultApi implements VaultApi {
   /// 当前会话（UI 的生命周期锁需要主动 lock()）。
   LocalVaultSession get session => _session;
 
+  /// 注入移动端生物识别凭据存储（main 的移动分支装配）。
+  void attachBiometricStore(BiometricUnlockStore store) {
+    _biometric = store;
+  }
+
+  /// 当前设备是否可以走生物识别。
+  Future<bool> get biometricAvailable async {
+    final store = _biometric;
+    if (store == null) return false;
+    return await store.isAvailable;
+  }
+
+  /// 是否已经录入生物识别解锁凭据。
+  Future<bool> get biometricEnrolled async {
+    final store = _biometric;
+    if (store == null) return false;
+    return await store.isEnrolled;
+  }
+
+  /// 用当前已解锁会话的钥匙开启生物识别解锁；未解锁/未注入/认证失败返回 false。
+  Future<bool> enableBiometricUnlock() async {
+    final store = _biometric;
+    final key = _session.key;
+    if (store == null || key == null) return false;
+    // BiometricPrompt 会让宿主 Activity 进入 paused；用 AppActivityGuard 包住，
+    // 否则 VaultLifecycleLock 会在用户按指纹时先把库锁掉，enroll 完回来
+    // 发现自己被踢回锁屏。
+    return await AppActivityGuard.run(() => store.enroll(key));
+  }
+
+  /// 关闭生物识别解锁（删除已存的 vaultKey）。
+  Future<void> disableBiometricUnlock() async {
+    await _biometric?.disable();
+  }
+
+  /// 用生物识别解锁当前会话；认证通过后用读回的钥匙重建会话。
+  Future<bool> unlockWithBiometric() async {
+    final store = _biometric;
+    if (store == null) return false;
+
+    // 同上：认证弹窗期间不触发"退到后台即锁库"。
+    final key = await AppActivityGuard.run(() => store.unlock());
+    if (key == null) return false;
+    try {
+      _session.unlock(key);
+      _hasAuthMaterial = true;
+      return true;
+    } finally {
+      // LocalVaultSession.unlock 内部复制了一份，这里把临时 buffer 清零。
+      key.fillRange(0, key.length, 0);
+    }
+  }
+
   /// 释放：清钥匙、关流、关库。进程被杀时等价于「什么都没留下」。
   ///
   /// 幂等：`VaultLifecycleLock` 的 onDetach 与测试的 addTearDown 都可能各调一次，
@@ -155,6 +213,8 @@ class LocalVaultApi implements VaultApi {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    // 刻意不调用 _biometric?.disable()：生物识别凭据要跨进程保留；
+    // 这里只清会话里的内存钥匙（LocalVaultSession.dispose）。
     await _session.dispose();
     await _changes.close();
     try {
@@ -302,6 +362,8 @@ class LocalVaultApi implements VaultApi {
 
     // 改完回到锁定态：强制用新密码重新进一次（与桌面语义一致）。
     _session.lock();
+    // 旧 vaultKey 已经作废：删掉生物识别存档，避免用旧钥匙"解锁成功"后解密失败。
+    await _biometric?.disable();
     _notify({Topics.items, Topics.item, Topics.folders, Topics.search});
     return ChangePasswordResult(
       keyMaterialPersisted: stored,

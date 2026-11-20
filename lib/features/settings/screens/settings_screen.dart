@@ -12,6 +12,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/platform/app_paths.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../auth/providers/biometric_provider.dart';
 import '../../../data/services/font_discovery_service.dart';
 import '../../desktop_autostart/desktop_autostart.dart';
 import '../providers/font_settings_provider.dart';
@@ -29,6 +30,7 @@ class SettingsScreen extends ConsumerWidget {
     final fontState = ref.watch(fontFamilyProvider);
     final fontSetting = fontState.valueOrNull;
     final themeMode = ref.watch(themeModeProvider);
+    final biometricController = ref.watch(biometricUnlockProvider);
     // MCP 端点只跑在桌面核心上；手机没有可配对的本地智能体，整组设置（含
     // 它自己的分隔线）在移动端直接不渲染，避免点进去看到不可用的页面。
     final isMobile = Platform.isAndroid || Platform.isIOS;
@@ -57,19 +59,8 @@ class SettingsScreen extends ConsumerWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _pickAutoLockTimeout(context, ref),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.fingerprint),
-                  title: Text(l10n.biometricUnlock),
-                  subtitle: Text(l10n.biometricUnlockSubtitle),
-                  trailing: Switch(
-                    value: false,
-                    onChanged: (value) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(l10n.biometricComingSoon)),
-                      );
-                    },
-                  ),
-                ),
+                if (biometricController != null)
+                  const _BiometricSwitchTile(),
                 const Divider(),
                 _buildSectionHeader(context, l10n.dataSection),
                 ListTile(
@@ -1167,3 +1158,108 @@ class _FontPickerListState extends State<_FontPickerList> {
     );
   }
 }
+
+/// 设置页的生物识别开关。只在移动端（[biometricUnlockProvider] 非 null）渲染；
+/// 做成局部的 ConsumerStatefulWidget，避免把整页 SettingsScreen 改成有状态后
+/// 改变既有测试与页面生命周期。
+class _BiometricSwitchTile extends ConsumerStatefulWidget {
+  const _BiometricSwitchTile();
+
+  @override
+  ConsumerState<_BiometricSwitchTile> createState() =>
+      _BiometricSwitchTileState();
+}
+
+class _BiometricSwitchTileState extends ConsumerState<_BiometricSwitchTile> {
+  bool _loading = true;
+  bool _available = false;
+  bool _enrolled = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final controller = ref.read(biometricUnlockProvider);
+    if (controller == null) {
+      _loading = false;
+      return;
+    }
+
+    try {
+      final available = await controller.isAvailable;
+      final enrolled = available ? await controller.isEnrolled : false;
+      if (!mounted) return;
+      setState(() {
+        _available = available;
+        _enrolled = enrolled;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _available = false;
+        _enrolled = false;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _toggle(bool value) async {
+    final controller = ref.read(biometricUnlockProvider);
+    if (controller == null || _busy) return;
+
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      if (value) {
+        final enabled = await controller.enable();
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          if (enabled) _enrolled = true;
+        });
+        if (!enabled) {
+          messenger.showSnackBar(
+            SnackBar(content: Text(l10n.biometricEnableFailed)),
+          );
+        }
+      } else {
+        await controller.disable();
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          _enrolled = false;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.biometricEnableFailed)),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final available = _available && !_loading;
+    final subtitle = _loading
+        ? l10n.biometricUnlockSubtitle
+        : (available ? l10n.biometricUnlockSubtitle : l10n.biometricUnavailable);
+
+    return SwitchListTile(
+      secondary: const Icon(Icons.fingerprint),
+      title: Text(l10n.biometricUnlockTitle),
+      subtitle: Text(subtitle),
+      value: _enrolled,
+      onChanged: available && !_busy ? _toggle : null,
+    );
+  }
+}
+

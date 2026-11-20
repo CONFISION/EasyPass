@@ -211,7 +211,12 @@
     }
   },
   "biometricUnlock": "生物识别解锁",
-  "biometricUnlockSubtitle": "使用指纹解锁",
+  "biometricUnlockButton": "使用指纹解锁",
+  "biometricUnlockTitle": "生物识别解锁",
+  "biometricUnlockSubtitle": "用指纹或面容快速解锁保险库（凭据保存在系统安全存储）",
+  "biometricUnlockFailed": "生物识别未通过，请改用主密码",
+  "biometricEnableFailed": "无法启用生物识别，请稍后再试",
+  "biometricUnavailable": "此设备不支持或未录入生物识别",
   "biometricComingSoon": "生物识别解锁将在未来更新中提供",
   "dataSection": "数据",
   "exportVault": "导出保险库",

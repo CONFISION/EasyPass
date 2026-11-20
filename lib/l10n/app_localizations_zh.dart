@@ -476,7 +476,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get biometricUnlock => '生物识别解锁';
 
   @override
-  String get biometricUnlockSubtitle => '使用指纹解锁';
+  String get biometricUnlockButton => '使用指纹解锁';
+
+  @override
+  String get biometricUnlockTitle => '生物识别解锁';
+
+  @override
+  String get biometricUnlockSubtitle => '用指纹或面容快速解锁保险库（凭据保存在系统安全存储）';
+
+  @override
+  String get biometricUnlockFailed => '生物识别未通过，请改用主密码';
+
+  @override
+  String get biometricEnableFailed => '无法启用生物识别，请稍后再试';
+
+  @override
+  String get biometricUnavailable => '此设备不支持或未录入生物识别';
 
   @override
   String get biometricComingSoon => '生物识别解锁将在未来更新中提供';
