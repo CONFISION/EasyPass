@@ -230,6 +230,8 @@
   },
   "biometricUnlock": "Biometric Unlock",
   "biometricUnlockButton": "Unlock with fingerprint",
+  "biometricUnlockPrompt": "Touch the fingerprint sensor to unlock",
+  "useMasterPassword": "Use master password",
   "biometricUnlockTitle": "Biometric unlock",
   "biometricUnlockSubtitle": "Quickly unlock your vault with fingerprint or face (credentials are stored in system secure storage)",
   "biometricUnlockFailed": "Biometric verification failed. Use your master password instead.",

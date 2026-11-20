@@ -212,6 +212,8 @@
   },
   "biometricUnlock": "生物识别解锁",
   "biometricUnlockButton": "使用指纹解锁",
+  "biometricUnlockPrompt": "轻触指纹传感器解锁",
+  "useMasterPassword": "使用主密码",
   "biometricUnlockTitle": "生物识别解锁",
   "biometricUnlockSubtitle": "用指纹或面容快速解锁保险库（凭据保存在系统安全存储）",
   "biometricUnlockFailed": "生物识别未通过，请改用主密码",

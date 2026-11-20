@@ -490,6 +490,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get biometricUnlockButton => 'Unlock with fingerprint';
 
   @override
+  String get biometricUnlockPrompt => 'Touch the fingerprint sensor to unlock';
+
+  @override
+  String get useMasterPassword => 'Use master password';
+
+  @override
   String get biometricUnlockTitle => 'Biometric unlock';
 
   @override

@@ -20,11 +20,17 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   bool _isLoading = false;
   bool _biometricEnrolled = false;
 
+  /// 生物识别优先模式：默认不展开主密码表单，主密码作为第二选择。
+  bool _showPasswordForm = false;
+
+  /// 自动弹指纹只弹一次：用户取消后不应该每次 rebuild 都再弹。
+  bool _autoPrompted = false;
+
   @override
   void initState() {
     super.initState();
-    // 不阻塞密码输入：先正常渲染主密码表单，异步探测完生物识别后再决定
-    // 是否补一个指纹按钮。
+    // 不阻塞首帧：先渲染密码表单。探测到已启用生物识别后切到"指纹优先"，
+    // 并自动拉起一次 BiometricPrompt。
     _loadBiometricEnrollment();
   }
 
@@ -33,11 +39,25 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     if (controller == null) return;
     try {
       final enrolled = await controller.isEnrolled;
-      if (!mounted) return;
-      setState(() => _biometricEnrolled = enrolled);
+      if (!mounted || !enrolled) return;
+      setState(() {
+        _biometricEnrolled = true;
+        _showPasswordForm = false;
+      });
+      _autoPromptBiometric();
     } catch (_) {
       // 探测失败按未录入处理：主密码解锁永远可用，不能因此挡住表单。
     }
+  }
+
+  /// 打开应用就默认走指纹：只在首次探测成功时自动弹一次。
+  void _autoPromptBiometric() {
+    if (_autoPrompted || !mounted) return;
+    _autoPrompted = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_biometricEnrolled || _showPasswordForm) return;
+      _unlockWithBiometric(auto: true);
+    });
   }
 
   @override
@@ -63,7 +83,10 @@ class _LockScreenState extends ConsumerState<LockScreen> {
 
   /// 生物识别解锁：成功时不需要手动跳转，核心会广播 session unlocked，
   /// authProvider / 路由会自己切回保险库。
-  Future<void> _unlockWithBiometric() async {
+  ///
+  /// [auto] 为 true 表示这是"打开应用自动弹"的那次：用户取消/失败时**不弹**
+  /// SnackBar（刚打开就被红条骂一句很吵），保留按钮让他重试或改用主密码。
+  Future<void> _unlockWithBiometric({bool auto = false}) async {
     final controller = ref.read(biometricUnlockProvider);
     if (controller == null) return;
 
@@ -77,7 +100,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
 
     if (!mounted) return;
     setState(() => _isLoading = false);
-    if (!success) {
+    if (!success && !auto) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(AppLocalizations.of(context).biometricUnlockFailed)),
       );
@@ -125,6 +148,10 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       );
     }
 
+    // 已启用生物识别且用户没有主动切回密码表单 => 指纹优先界面。
+    final biometricFirst =
+        biometricController != null && _biometricEnrolled && !_showPasswordForm;
+
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
@@ -134,9 +161,8 @@ class _LockScreenState extends ConsumerState<LockScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // Logo / Icon
                 Icon(
-                  Icons.lock_outline,
+                  biometricFirst ? Icons.fingerprint : Icons.lock_outline,
                   size: 80,
                   color: theme.colorScheme.primary,
                 ),
@@ -150,76 +176,123 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  l10n.unlockScreenSubtitle,
+                  biometricFirst
+                      ? l10n.biometricUnlockPrompt
+                      : l10n.unlockScreenSubtitle,
+                  textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 32),
-
-                // Password Field
-                TextField(
-                  controller: _passwordController,
-                  obscureText: _obscurePassword,
-                  autofocus: true,
-                  enabled: !_isLoading,
-                  onSubmitted: (_) => _unlock(),
-                  decoration: InputDecoration(
-                    labelText: l10n.masterPasswordLabel,
-                    border: const OutlineInputBorder(),
-                    prefixIcon: const Icon(Icons.key),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off
-                            : Icons.visibility,
-                      ),
-                      onPressed: () {
-                        setState(() => _obscurePassword = !_obscurePassword);
-                      },
-                    ),
-                    errorText: errorMessage,
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Unlock Button
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: FilledButton(
-                    onPressed: _isLoading ? null : _unlock,
-                    child: _isLoading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Text(l10n.unlock),
-                  ),
-                ),
-                // 仅移动端且已录入生物识别时出现；controller 为 null 时
-                // 整个按钮不渲染，桌面版保持原样。
-                if (biometricController != null && _biometricEnrolled) ...[
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: FilledButton.tonalIcon(
-                      onPressed: _isLoading ? null : _unlockWithBiometric,
-                      icon: const Icon(Icons.fingerprint),
-                      label: Text(l10n.biometricUnlockButton),
-                    ),
-                  ),
-                ],
+                if (biometricFirst)
+                  _buildBiometricFirst(l10n, theme)
+                else
+                  _buildPasswordForm(l10n, theme, errorMessage),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// 指纹优先：一个主按钮 + 一个"使用主密码"的次要入口。
+  Widget _buildBiometricFirst(AppLocalizations l10n, ThemeData theme) {
+    return Column(
+      children: [
+        SizedBox(
+          width: double.infinity,
+          height: 56,
+          child: FilledButton.icon(
+            onPressed: _isLoading ? null : () => _unlockWithBiometric(),
+            icon: _isLoading
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.fingerprint, size: 28),
+            label: Text(l10n.biometricUnlockButton),
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: _isLoading
+              ? null
+              : () => setState(() => _showPasswordForm = true),
+          child: Text(l10n.useMasterPassword),
+        ),
+      ],
+    );
+  }
+
+  /// 主密码表单：没有启用生物识别时的默认界面，或用户主动切换后的第二选择。
+  Widget _buildPasswordForm(
+    AppLocalizations l10n,
+    ThemeData theme,
+    String? errorMessage,
+  ) {
+    return Column(
+      children: [
+        TextField(
+          controller: _passwordController,
+          obscureText: _obscurePassword,
+          autofocus: true,
+          enabled: !_isLoading,
+          onSubmitted: (_) => _unlock(),
+          decoration: InputDecoration(
+            labelText: l10n.masterPasswordLabel,
+            border: const OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.key),
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscurePassword ? Icons.visibility_off : Icons.visibility,
+              ),
+              onPressed: () {
+                setState(() => _obscurePassword = !_obscurePassword);
+              },
+            ),
+            errorText: errorMessage,
+          ),
+        ),
+        const SizedBox(height: 24),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: FilledButton(
+            onPressed: _isLoading ? null : _unlock,
+            child: _isLoading
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : Text(l10n.unlock),
+          ),
+        ),
+        // 已启用生物识别时，给一条回到指纹的路（主密码只是第二选择）。
+        if (_biometricEnrolled) ...[
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: _isLoading
+                ? null
+                : () {
+                    setState(() => _showPasswordForm = false);
+                    // 从密码表单切回指纹时直接拉起一次，少一步点击。
+                    _unlockWithBiometric();
+                  },
+            icon: const Icon(Icons.fingerprint),
+            label: Text(l10n.biometricUnlockButton),
+          ),
+        ],
+      ],
     );
   }
 }

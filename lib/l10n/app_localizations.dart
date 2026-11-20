@@ -974,6 +974,18 @@ abstract class AppLocalizations {
   /// **'Unlock with fingerprint'**
   String get biometricUnlockButton;
 
+  /// No description provided for @biometricUnlockPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Touch the fingerprint sensor to unlock'**
+  String get biometricUnlockPrompt;
+
+  /// No description provided for @useMasterPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Use master password'**
+  String get useMasterPassword;
+
   /// No description provided for @biometricUnlockTitle.
   ///
   /// In en, this message translates to:

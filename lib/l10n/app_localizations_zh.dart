@@ -479,6 +479,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get biometricUnlockButton => '使用指纹解锁';
 
   @override
+  String get biometricUnlockPrompt => '轻触指纹传感器解锁';
+
+  @override
+  String get useMasterPassword => '使用主密码';
+
+  @override
   String get biometricUnlockTitle => '生物识别解锁';
 
   @override
