@@ -52,8 +52,10 @@ flutter build apk --debug                                   # Android（先看�
   验收要点。`cmd /c windows\runner\check_syntax.bat` 可在 agent 侧验证 C++ 改动（不调 MSBuild）。
 - **安卓构建环境（本机实测，2026-11-21 复核）**：① **必须用独立 `GRADLE_USER_HOME`**——系统那个
   `scoop\apps\gradle\current\.gradle` 里混着 9.3.1/9.7.1/9.8.0/9.8.1 多套缓存，Kotlin DSL 脚本缓存跨版本
-  互相污染，构建必报 `Unresolved reference 'run'/'file'/'plugins'`；用 `~/.gradle_easypass` 即可，
-  `tool/build_android.ps1` 已写死。② JDK 用 Android Studio 自带 JBR 21——但**注意**：JDK 27 **不是**根因
+  互相污染，构建必报 `Unresolved reference 'run'/'file'/'plugins'`；本项目改用**工作区内的
+  `.gradle_home`**（专项专用、已 gitignore，约 4.9 GB），`tool/build_android.ps1` 已写死，
+  可用 `EASYPASS_GRADLE_USER_HOME` 覆盖。**不要往 `~` 下放**（家目录只放跨项目的东西）。
+  ② JDK 用 Android Studio 自带 JBR 21——但**注意**：JDK 27 **不是**根因
   （用干净 GUH 时 JDK 27 也能 BUILD SUCCESSFUL）；选 JBR 只是与 AGP 的稳妥搭配。
   ③ `android/app/build.gradle.kts` 把 compileSdk 抬到 36（file_picker 的传递依赖
   `flutter_plugin_android_lifecycle` 的 AAR metadata 要求），AGP 9.1.1。
@@ -108,7 +110,8 @@ lib/adapters/                  平台适配层（**唯一允许 import Flutter �
                                local_vault_session / biometric_unlock / secure_clipboard / android_platform / app_activity_guard
 lib/l10n/                      app_en.arb（源）/ app_zh.arb（中文）+ gen-l10n 产物
 tool/build_core.ps1            核心构建；tool/probe_core.dart 核心探针；tool/ui_probe/ 真机验收（真实输入 + MCP 冒烟，仅本地 Release 构建）
-tool/build_android.ps1         安卓构建包装（JBR 21 + 干净 GRADLE_USER_HOME）；-Release / -SplitPerAbi
+tool/build_android.ps1         安卓构建包装（JBR 21 + 工作区 .gradle_home）；-Release / -SplitPerAbi
+.gradle_home/                 本项目专用 GRADLE_USER_HOME（已 gitignore，约 4.9 GB，可随时删）
 browser_extension/             Chrome MV3 扩展 + 32 位 native host（x86 桥）
 windows/                       Flutter Windows runner（含托盘/单实例/关闭即锁的 C++ 胶水；源码必须纯 ASCII）
 android/                       Android 工程：MainActivity（数据目录 MethodChannel + FLAG_SECURE）、图标/启动页、
@@ -272,7 +275,7 @@ agent 交付前仍需本地跑：`flutter analyze --no-pub`、`flutter test --no
   **Android 必须显式写 `android: system`**（用 `sqlite3_flutter_libs` AAR 里的 `libsqlite3.so`）；
   不写会走默认的 GitHub 预编译下载，本机访问不到 GitHub 时 `flutter build apk` 直接失败。
 - **安卓构建三坑**：① 系统 `GRADLE_USER_HOME`（scoop 那个）缓存跨 Gradle 版本污染 → 必须换
-  `~/.gradle_easypass`；② `file_picker` 的传递依赖要求 `compileSdk ≥ 36`（已改
+  独立目录，本项目用工作区内的 `.gradle_home`（gitignore 掉，不放 `~`）；② `file_picker` 的传递依赖要求 `compileSdk ≥ 36`（已改
   `maxOf(flutter.compileSdkVersion, 36)`）；③ 构建成功的判据是 Gradle 输出 `√ Built .../app-debug.apk`
   且 `assembleDebug` 耗时 > 60s —— **APK 内容没变时 Flutter 会保留旧 mtime，不能只看时间戳**。
   三者都已封装进 `tool/build_android.ps1`。

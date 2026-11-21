@@ -1,3 +1,8 @@
+# Gradle 用户目录（本项目专用，放在工作区内保持 ~ 干净）
+# 见 tool/build_android.ps1：安卓构建强制用它，避免与 scoop 的全局
+# GRADLE_USER_HOME 里多套 Gradle 版本的脚本缓存互相污染。
+/.gradle_home/
+
 # Miscellaneous
 *.class
 *.log
