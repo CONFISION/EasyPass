@@ -50,14 +50,15 @@ flutter build apk --debug                                   # Android（先看�
 - **Windows / Android 的最终构建由用户执行**（`flutter build windows` / `flutter build apk` / 安装包 /
   签名 / 上传）。agent 负责到构建前的一切（改代码、analyze/test、lint、语法检查、文档），然后交出确切命令与
   验收要点。`cmd /c windows\runner\check_syntax.bat` 可在 agent 侧验证 C++ 改动（不调 MSBuild）。
-- **安卓构建环境（本机实测，2026-11-20）**：① 系统 JDK 27 会让 Gradle 9.3.1 的 Kotlin DSL 报
-  `Unresolved reference 'run'/'file'/'plugins'` —— 必须用 Android Studio 自带 JBR 21
-  （`JAVA_HOME=C:\Program Files\Android\Android Studio\jbr`）；② scoop 的 `GRADLE_USER_HOME` 里
-  gradle-9.3.1 发行包解压不完整（连最小 Kotlin DSL 工程都 `NoSuchMethodError`），改用
-  `~/.gradle_easypass`；③ `android/app/build.gradle.kts` 把 compileSdk 抬到 36（file_picker 的传递依赖
-  `flutter_plugin_android_lifecycle` 的 AAR metadata 要求），AGP 升到 9.1.1。①② 已封装进
-  `tool/build_android.ps1`（`-Release` / `-SplitPerAbi`）。**release 缺 `android/key.properties` 会 fail fast**
-  （本地真要 debug 签名测试包时加 `-PallowDebugSigning=true`）。
+- **安卓构建环境（本机实测，2026-11-21 复核）**：① **必须用独立 `GRADLE_USER_HOME`**——系统那个
+  `scoop\apps\gradle\current\.gradle` 里混着 9.3.1/9.7.1/9.8.0/9.8.1 多套缓存，Kotlin DSL 脚本缓存跨版本
+  互相污染，构建必报 `Unresolved reference 'run'/'file'/'plugins'`；用 `~/.gradle_easypass` 即可，
+  `tool/build_android.ps1` 已写死。② JDK 用 Android Studio 自带 JBR 21——但**注意**：JDK 27 **不是**根因
+  （用干净 GUH 时 JDK 27 也能 BUILD SUCCESSFUL）；选 JBR 只是与 AGP 的稳妥搭配。
+  ③ `android/app/build.gradle.kts` 把 compileSdk 抬到 36（file_picker 的传递依赖
+  `flutter_plugin_android_lifecycle` 的 AAR metadata 要求），AGP 9.1.1。
+  **release 缺 `android/key.properties` 会 fail fast**（本地真要 debug 签名测试包时加 `-PallowDebugSigning=true`）。
+  完整本机环境（4 个 JDK、Gradle 9.9.2/9.3.1、SDK 组件、设备、磁盘占用）见 **`docs/dev-environment.md`**。
 - **打包字体是子集（不是原版）**：`assets/fonts/` 里两个 Maple Mono 各 **~5.17MB**（GB2312 **汉字**全量 +
   App UI 文案字符 + 基础拉丁/标点；原字体本身缺的少量 GB2312 符号不覆盖）；完整原版每字重 ~19.7MB，
   只在 git 历史里。GB2312 之外的字/繁体由系统字体**逐字回退**（可读，字形不同）。重新生成：
@@ -270,9 +271,12 @@ agent 交付前仍需本地跑：`flutter analyze --no-pub`、`flutter test --no
 - **`pubspec.yaml` 的 sqlite3 hook 必须是 map 形式或整段省略**；裸 `source: system` 会让测试集体失败。
   **Android 必须显式写 `android: system`**（用 `sqlite3_flutter_libs` AAR 里的 `libsqlite3.so`）；
   不写会走默认的 GitHub 预编译下载，本机访问不到 GitHub 时 `flutter build apk` 直接失败。
-- **安卓构建三坑**：JDK 27 编不了 Gradle 的 Kotlin DSL（换 Studio 自带 JBR 21）；scoop 的
-  `GRADLE_USER_HOME` 里 gradle-9.3.1 解压不完整（换 `~/.gradle_easypass`）；`file_picker` 的传递依赖要求
-  `compileSdk ≥ 36`（已改 `maxOf(flutter.compileSdkVersion, 36)`）。三者都已封装进 `tool/build_android.ps1`。
+- **安卓构建三坑**：① 系统 `GRADLE_USER_HOME`（scoop 那个）缓存跨 Gradle 版本污染 → 必须换
+  `~/.gradle_easypass`；② `file_picker` 的传递依赖要求 `compileSdk ≥ 36`（已改
+  `maxOf(flutter.compileSdkVersion, 36)`）；③ 构建成功的判据是 Gradle 输出 `√ Built .../app-debug.apk`
+  且 `assembleDebug` 耗时 > 60s —— **APK 内容没变时 Flutter 会保留旧 mtime，不能只看时间戳**。
+  三者都已封装进 `tool/build_android.ps1`。
+  **已被证伪的说法**（别再写回文档）：JDK 27 不兼容（假）、wrapper 发行包解压不完整（假，逐文件哈希一致）。
 - **BiometricPrompt 的安卓前置条件**：`MainActivity` 必须继承 `FlutterFragmentActivity`；主题必须是
   `Theme.AppCompat.*`（Android 8 及以下不换会崩）；清单要有 `USE_BIOMETRIC`；生物识别弹窗会让 Activity
   进入 paused，调用方必须用 `AppActivityGuard.run(...)` 包住，否则 `VaultLifecycleLock` 会先把库锁掉。
