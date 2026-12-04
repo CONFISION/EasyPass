@@ -59,7 +59,18 @@ AndroidManifest 合并、资源打包、以及 jni 插件那把 CMake 原生库*
 - **只编 arm64**（用户的决定）：真机全是 arm64，armeabi-v7a 只对 32 位老机器有意义、x86_64 只在
   模拟器上有用；三个 ABI 每个都要过一遍 jni 的 CMake 原生库，2 核 runner 上纯属浪费。
   代价是**不再覆盖 v7a / x86_64 的编译路径**，发版前若要支持老机型需人工验一次。
-  步骤末尾有断言：APK 里只允许出现 `lib/arm64-v8a/`，出现别的 ABI 就失败。
+- **必须带 `--split-per-abi`，`--target-platform` 单独用不够**（实测踩过一次）：
+  只给 `--target-platform android-arm64` 时产出的仍是**胖包**，三个 ABI 全在里面。
+  查 Flutter 源码：`--target-platform` 只影响 `-Ptarget-platform`（编译哪份
+  libflutter/libapp），而"APK 里打进哪些 ABI"由 Flutter Gradle 插件的
+  `configureAbiWithoutSplits()` 决定 —— 它无条件
+  `abiFilters.clear(); abiFilters.addAll(PLATFORM_ABI_LIST)`。源码注释写着"用户在
+  build.gradle 里写的 abiFilters 优先"，但那段代码在插件 apply 时就覆盖了，写在
+  `defaultConfig.ndk.abiFilters` 里同样会被清掉。只有走 splits 分支（每个 ABI 单独出包）
+  才真正收窄。
+- 产物名因此是 **`app-arm64-v8a-debug.apk` / `app-arm64-v8a-release.apk`**，
+  不是 `app-debug.apk` / `app-release.apk`。
+- 步骤末尾有断言：APK 里只允许出现 `lib/arm64-v8a/`，出现别的 ABI 就失败。
 - **只编 debug**。release 需要 `android/key.properties`，缺了会按设计 fail fast（防止发布流水线
   把 debug 证书的包当正式产物）。CI 不持有签名材料，也不该绕过这个闸；签名的 release APK
   由 `release.yml` 的 `android` 任务负责（见下文）。

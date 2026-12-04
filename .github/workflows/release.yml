@@ -341,8 +341,11 @@ jobs:
       - name: flutter pub get
         run: flutter pub get
 
+      # **必须配 --split-per-abi**：单给 --target-platform 产出的仍是胖包（含全部 ABI）。
+      # 详见 ci.yml 里同一处的长注释 —— 那是 Flutter 插件
+      # configureAbiWithoutSplits() 无条件塞满 abiFilters 导致的。
       - name: flutter build apk --release (arm64 only)
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64
 
       # 三重断言：文件在、ABI 只有 arm64、签名**不是** debug 证书。
       # 第三条是关键：build.gradle.kts 有 -PallowDebugSigning 逃生门，这里不允许它生效。
@@ -350,11 +353,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk=build/app/outputs/flutter-apk/app-release.apk
+          # --split-per-abi 的产物名带 ABI：app-<abi>-release.apk
+          apk=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           test -f "$apk"
           ls -l "$apk"
           if unzip -l "$apk" | grep -Eq 'lib/(armeabi-v7a|x86|x86_64)/'; then
-            echo "::error::APK 里出现了非 arm64 的 ABI，--target-platform android-arm64 没生效"
+            echo "::error::APK 里出现了非 arm64 的 ABI"
             exit 1
           fi
           build_tools="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/$(ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" | sort -V | tail -1)"

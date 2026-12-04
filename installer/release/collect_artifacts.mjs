@@ -109,10 +109,10 @@ const ARTIFACTS = [
     // 发 Android 时用 --require android-apk 或显式 --android-apk 把它升级为必需。
     required: false,
     flag: 'android-apk',
-    // flutter build apk --release --target-platform android-arm64 的单 APK 输出名；
-    // 如果哪天改成 --split-per-abi，这里是 app-arm64-v8a-release.apk。
-    defaultPath: () => 'build/app/outputs/flutter-apk/app-release.apk',
-    producedBy: 'flutter build apk --release --target-platform android-arm64（需要 android/key.properties）',
+    // --split-per-abi 的产物名带 ABI：app-<abi>-release.apk（单 ABI 打包，
+    // 不带 split 会产出一个含全部 ABI 的胖包 —— 见 ci.yml 的说明）。
+    defaultPath: () => 'build/app/outputs/flutter-apk/app-arm64-v8a-release.apk',
+    producedBy: 'flutter build apk --release --split-per-abi --target-platform android-arm64（需要 android/key.properties）',
   },
   {
     key: 'extension-zip',
