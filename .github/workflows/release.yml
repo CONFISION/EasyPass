@@ -325,6 +325,19 @@ jobs:
           chmod 600 android/key.properties
           echo 'android/key.properties 已生成（内容不打印）'
 
+      # 与 ci.yml 同一个理由（Maven Central 对 runner 出口 IP 限流 → 429）。
+      # 键里多带一个 version，让每次发版的依赖解析仍然可复现。
+      - name: Cache Gradle (wrapper + dependencies)
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-release-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle.properties', 'android/app/build.gradle.kts', 'pubspec.lock') }}
+          restore-keys: |
+            gradle-release-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-
+            gradle-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-
+
       - name: flutter pub get
         run: flutter pub get
 

@@ -199,6 +199,28 @@ jobs:
           java -version
           ls "$ANDROID_HOME/ndk"
 
+      # ─── Gradle 依赖缓存 ────────────────────────────────────────────────
+      # 为什么需要它：首次 Android 构建要从 Maven Central / plugins.gradle.org 下
+      # Kotlin 与 AGP 的一堆 artifact。GitHub runner 与全世界共享出口 IP，Maven Central
+      # 对单个 IP 有速率限制，实测会直接 429（Too Many Requests）：
+      #     Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.2.20
+      #     Received status code 429 from server: Too Many Requests
+      # 缓存命中后这些依赖不再走网络，429 自然消失。
+      #
+      # 注意：这与本机 AGENTS.md 里那条「必须用独立 GRADLE_USER_HOME」**不是同一件事**。
+      # 那条讲的是本机 scoop 缓存里混着多套 Gradle、Kotlin DSL 脚本缓存互相污染；
+      # 这里讲的是 runner 上完全没有缓存、每次都要现下。换 GUH 改变不了"要不要下载"。
+      - name: Cache Gradle (wrapper + dependencies)
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          # 缓存键带上 build 文件与 Flutter 版本：依赖或工具链一变就换一份新缓存。
+          key: gradle-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle.properties', 'android/app/build.gradle.kts', 'pubspec.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-
+
       - name: flutter pub get
         run: flutter pub get
 
@@ -211,8 +233,30 @@ jobs:
       #
       # GRADLE_USER_HOME 用运行器默认值：仓库里的 .gradle_home 是**本机**为了绕开
       # scoop 那份跨 Gradle 版本污染的缓存才引入的，CI 的运行器是干净的。
+      # Gradle 的 429 是**瞬时限流**：同一个 runner 镜像在不同时间点，同一批 artifact
+      # 有时 429、有时正常。缓存没命中（第一次跑、或依赖变化）时只能靠重试扛过去。
+      # 退避递增：30s / 60s / 120s，429 通常在几十秒内自己恢复。
+      #
+      # 注意不能靠"加重试次数"掩盖真实错误：这里只在日志里明确打印第几次尝试，
+      # 三次都失败就如实失败，不无限重试。
       - name: flutter build apk --debug (arm64 only)
-        run: flutter build apk --debug --target-platform android-arm64
+        shell: bash
+        run: |
+          set -uo pipefail
+          delays=(30 60 120)
+          for i in 0 1 2 3; do
+            echo "=== assembleDebug attempt $((i+1))/4 ==="
+            if flutter build apk --debug --target-platform android-arm64; then
+              echo "arm64 debug APK built"
+              exit 0
+            fi
+            if [ "$i" -ge 3 ]; then
+              echo "::error::flutter build apk 连续 4 次失败（最后一次日志见上）"
+              exit 1
+            fi
+            echo "attempt $((i+1)) failed; sleeping ${delays[$i]}s before retry（多半是 Maven 429 瞬时限流）"
+            sleep "${delays[$i]}"
+          done
 
       - name: Verify APK
         shell: bash
