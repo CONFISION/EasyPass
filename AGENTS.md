@@ -25,9 +25,9 @@ EasyPass 是本地优先的密码管理器（类 Bitwarden）。**Windows 桌面
   核心退出变化；桌面锁定不锁 agent 域。
 - **回收站（3.1.0，schema 5）**：删除 = 软删（`password_entries.deleted_at`），可恢复；"彻底删除/清空"
   只在 UI 动作面。
-- **发布状态**：**v3.1.0 已发布**（tag `v3.1.0` → `493cf17`，2026-10-28；Release 资产是
-  Windows x64 安装包 + `SHA256SUMS.txt` + `release-manifest.json`）。`master` 上的
-  **Android 端尚未发布**（7 个提交在 tag 之后），下一次发版必须先把四处版本号抬到 `3.2.0`。
+- **发布状态**：`v3.1.0` 已发布（2026-10-28，Windows 安装包）；**`3.2.0`（含 Android 端）
+  已就绪待打 tag** —— 版本号四处已同步到 `3.2.0+17`，`release.yml` 会同时产出 Windows 安装包与
+  签名 Android APK（arm64）。**打 tag 由用户执行**，前置条件是 CI 的 Android 作业首次跑绿。
 
 文档分工：三份长期规范**入库** —— `docs/technical-spec.md`、`docs/protocol-api.md`、`docs/data-model.md`
 （`.gitignore` 反向放行）。`docs/release-*.md` 也入库（CI 读）。**本地-only**：`HANDOFF.md`、`Plan.md`、
@@ -193,7 +193,7 @@ FAB 放在 body 的 Stack+Positioned（否则 floating SnackBar 会被抬高）�
 ## Key Files & Directories
 
 - `lib/core/constants/app_constants.dart` — 加密参数（PBKDF2 100k/32B key/32B salt、AES-256-CBC/16B IV）、
-  端口（core 47820 / MCP 47821）、`bridgeProtocolVersion = 5`、`coreVersion = 3.1.0`、默认自动锁 5 分钟。
+  端口（core 47820 / MCP 47821）、`bridgeProtocolVersion = 5`、`coreVersion = 3.2.0`、默认自动锁 5 分钟。
 - `lib/core/platform/app_paths.dart` — 所有平台路径；exe 在 `{app}\core\` 时数据目录取父目录 `{app}`。
 - `lib/data/database/tables.drift` — schema：`folders`、`password_entries`（含 `deleted_at`）、`vault_meta`、
   `agent_audit`（schemaVersion **5**）。敏感列一律 `*_encrypted`。
@@ -226,8 +226,8 @@ FAB 放在 body 的 Stack+Positioned（否则 floating SnackBar 会被抬高）�
 
 语义化 `major.minor.patch`：架构/安全模型重构 → major；功能变更 → minor；修复/打磨 → patch。
 功能变更时同步：`pubspec.yaml`、设置页显示、扩展 `manifest.json`、`.iss` 的 `MyAppVersion` / `VersionInfoVersion`。
-当前 **3.1.0**（已发布，`v3.1.0`）；`master` 上的 Android 端属未发布内容，
-发版时按"功能变更 → minor"抬到 **3.2.0**（四处同步 + `CHANGELOG` 改名 `[Unreleased]` 段）。
+当前 **3.2.0**（`3.2.0+17`，四处已同步，待打 tag）。上一版 `3.1.0` 只含 Windows。
+Android 端属"新增功能 → minor"，所以走 3.2.0 而不是 patch。
 
 ## Git Workflow
 

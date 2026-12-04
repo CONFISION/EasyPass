@@ -41,10 +41,9 @@ bounty.
 Only the latest release receives security fixes. Fixes land on `master` and ship in
 the next tagged release; there are no backports to older minor versions.
 
-**What "latest release" means today.** `v3.1.0` (2026-10-28) is the newest tagged
-release and it ships a **Windows installer only**. The **Android** client is on `master`
-and has **no release artifact yet** — reports against it are welcome and are fixed on
-`master`, but there is no signed APK to point at. See `CHANGELOG.md` for the split.
+**What "latest release" means today.** `v3.2.0` is the newest tagged release and it
+ships **both** a Windows installer and a signed **Android APK (arm64)**. `v3.1.0`
+(2026-10-28) was Windows-only. See `CHANGELOG.md` for what landed in which release.
 
 ## Scope
 
@@ -322,8 +321,8 @@ roadmap and will change in future releases:
   unavailable rather than silently deleting the file and launching a second core.
 - **This branch ships Windows and Android.** The Linux desktop port lives in the `linux`
   branch and is **not** covered by the security guarantees in this document. Windows and
-  Android are the supported and verified platforms — but **only Windows is released so
-  far** (`v3.1.0`); the Android client is unreleased code on `master`.
+  Android are the supported and verified platforms, and since `v3.2.0` **both are
+  released** (the Android client ships as an arm64 APK).
 - **Android has no separate core process.** The vault and the key live in the UI process
   (`LocalVaultApi`); the security boundary is the app sandbox, not a second process. The
   database is in `noBackupFilesDir` and excluded from cloud backup. Biometric unlock keeps

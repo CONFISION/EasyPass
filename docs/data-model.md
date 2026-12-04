@@ -3,7 +3,7 @@
 > **入库文档**（`.gitignore` 反向规则放行）。本文是**数据的权威规范**：改 schema、加字段、
 > 写导入导出、动加密列之前必读。
 >
-> 事实基准：**3.1.0**（schema **5**）。当前 schema：`folders`、`password_entries`（含 `deleted_at`）、
+> 事实基准：**3.2.0**（schema **5**）。当前 schema：`folders`、`password_entries`（含 `deleted_at`）、
 > `vault_meta`（校验材料）、`agent_audit`（智能体访问审计）。
 
 ---
@@ -282,7 +282,7 @@ Future<void> removeFolder(String id);           // 先把条目 folder_id 清空
     "列已加、user_version 没变"的半迁移库，重跑 `ADD COLUMN` 就 duplicate column、库永久打不开）；
   - 每步先 `PRAGMA table_info` 判断列是否已存在，索引用 `CREATE INDEX IF NOT EXISTS`（可重复执行）；
   - 库版本高于程序（`from > to`，用户装回旧版）抛 `UnsupportedSchemaDowngradeException`，
-    **不写库**，让用户装回 3.1.0+。
+    **不写库**，让用户装回 3.2.0+。
 - **改 `tables.drift` 必须跑**
   `dart run build_runner build --delete-conflicting-outputs`。
   先读 `pubspec.yaml` 里那段注释：analyzer 版本必须跟得上 Dart SDK，

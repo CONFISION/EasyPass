@@ -63,7 +63,7 @@ class McpHandler {
     required this.callTool,
     this.maxBodyBytes = 256 * 1024,
     this.serverName = 'easy pass',
-    this.serverVersion = '3.1.0',
+    this.serverVersion = '3.2.0',
     this.onRejected,
   });
 

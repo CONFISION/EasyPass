@@ -1,7 +1,7 @@
-# EasyPass 技术规范（系统架构，3.1.0）
+# EasyPass 技术规范（系统架构，3.2.0）
 
-> **入库文档**（`.gitignore` 反向规则放行）。本文描述 `master` 上的**当前代码**（版本 3.1.0+
-> 未发布的 Android 端，schema 5）。**已发布的 v3.1.0 只含 Windows 安装包**，见 `CHANGELOG.md`。
+> **入库文档**（`.gitignore` 反向规则放行）。本文描述 `master` 上的**当前代码**（版本 **3.2.0**，schema 5）。
+> 3.2.0 起 Android 端与 Windows 一起发布；3.1.0 那次只有 Windows 安装包。见 `CHANGELOG.md`。
 >
 > 阅读顺序建议：`AGENTS.md`（仓库约定）→ **本文**（系统怎么运转）→
 > `docs/protocol-api.md`（对外接口契约）→ `docs/data-model.md`（数据模型）。
@@ -269,7 +269,7 @@ Flutter 插件，且校验材料与轮换日志同处一个 SQLite 事务域。
   "token": "<32B hex>",          // 连接凭据（永不上线，只用于 HMAC 证明）
   "protocolVersion": 5,
   "pid": 1234,
-  "coreVersion": "3.1.0",        // 旧版本文件没有这个字段
+  "coreVersion": "3.2.0",        // 旧版本文件没有这个字段
   "exe": "C:\\...\\core\\easypass_core.exe"   // 安全终止旧核心时的镜像校验依据
 }
 ```

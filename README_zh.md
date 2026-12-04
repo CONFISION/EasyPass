@@ -5,7 +5,7 @@
 **Windows + Android 的本地优先密码管理器**，配套 Chrome / Edge 扩展：加密保险库就在
 自己的机器上，浏览器里一键自动填充。长期目标：一个可自部署的 Bitwarden 替代品。
 
-![release](https://img.shields.io/badge/release-3.1.0-blue)
+![release](https://img.shields.io/badge/release-3.2.0-blue)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-0078D6)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
@@ -58,20 +58,23 @@ Flutter 界面 ┘     回环 TCP · 协议 5 · 全帧加密
 ## 安装
 
 **Windows** —— 从[发布页](https://github.com/CONFISION/EasyPass/releases)下载
-`EasyPass-<版本>-windows-x64-setup.exe`（当前是 `EasyPass-3.1.0-windows-x64-setup.exe`）
+`EasyPass-<版本>-windows-x64-setup.exe`（当前是 `EasyPass-3.2.0-windows-x64-setup.exe`）
 直接运行。安装包本体叫 `EasypassSetup.exe`，上传时改名以便区分版本：按用户安装、
 免管理员、可选随系统启动。安装包**未代码签名**，SmartScreen 可能提示未知发布者。
 
-已发布的 **v3.1.0** 只有 Windows 安装包。**Android 尚未进入任何 Release**——代码在
-`master` 上，随下一个 minor 版本一起发。
+从 **v3.2.0** 起，发布页同时提供 Windows 安装包与 `EasyPass-<版本>-android-arm64.apk`
+（正式证书签名，仅 arm64）。v3.1.0 那次只有 Windows。
 
 > **Windows + Android。** Linux 桌面适配不在本主分支上 —— 它在仓库的 `linux` 分支里。
 
 Windows 保险库位置：`easypass.exe` 旁边（`%LOCALAPPDATA%\Programs\EasyPass\`）。
 Android 保险库位置：App 私有 `noBackupFilesDir`（永不进云备份）。
 
-**Android** 暂无商店版本、也没有 Release 产物；自行构建 APK 后用 `adb install -r` 安装。
-release 构建需要 `android/key.properties`（模板 `android/key.properties.example` 在仓库里）。
+**Android** 暂无商店版本。从[发布页](https://github.com/CONFISION/EasyPass/releases)下载
+`EasyPass-<版本>-android-arm64.apk` 安装（`adb install -r`，或手机上直接点开）。
+**只有 arm64** —— 32 位的 `armeabi-v7a` 老机型不提供。
+
+自行构建需要 `android/key.properties`（模板 `android/key.properties.example` 在仓库里）。
 
 ## 从源码构建
 

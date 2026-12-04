@@ -6,7 +6,7 @@ A **local-first password manager for Windows and Android** with a companion
 Chrome/Edge extension: an encrypted vault on your own machine, one-click
 auto-fill in the browser. Long-term goal: a self-hostable Bitwarden alternative.
 
-![release](https://img.shields.io/badge/release-3.1.0-blue)
+![release](https://img.shields.io/badge/release-3.2.0-blue)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-0078D6)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
@@ -69,14 +69,14 @@ app locks on `paused`. MCP, the browser extension and autofill are Windows-only.
 
 **Windows** — download `EasyPass-<version>-windows-x64-setup.exe` from the
 [releases page](https://github.com/CONFISION/EasyPass/releases) (the current one is
-`EasyPass-3.1.0-windows-x64-setup.exe`) and run it. The installer is built as
+`EasyPass-3.2.0-windows-x64-setup.exe`) and run it. The installer is built as
 `EasypassSetup.exe` and renamed on upload so versions stay distinguishable: per-user
 install, no administrator rights, optional start at logon. It is **not code-signed**,
 so SmartScreen may warn about an unknown publisher.
 
-The published **v3.1.0** release contains the **Windows installer only**. **Android has
-not been released yet** — that code lives on `master` and ships with the next minor
-version.
+From **v3.2.0** the release page carries **both** a Windows installer and an
+`EasyPass-<version>-android-arm64.apk` (signed with the release certificate, arm64 only).
+The v3.1.0 release was Windows-only.
 
 > **Windows + Android.** The Linux desktop port is not part of this branch — it lives
 > in the `linux` branch of this repository.
@@ -84,9 +84,12 @@ version.
 The Windows vault lives next to `easypass.exe` (`%LOCALAPPDATA%\Programs\EasyPass\`).
 The Android vault lives in the app's private `noBackupFilesDir` (never in cloud backup).
 
-**Android** — no store listing and no release asset yet; build an APK (see below) and
-install it with `adb install -r build/app/outputs/flutter-apk/app-release.apk`.
-A release build needs `android/key.properties`; copy the committed template
+**Android** — no store listing yet. Download `EasyPass-<version>-android-arm64.apk`
+from the [releases page](https://github.com/CONFISION/EasyPass/releases) and install it
+(`adb install -r`, or just open it on the phone). **arm64 only** — 32-bit
+`armeabi-v7a` devices are not built.
+
+Building it yourself needs `android/key.properties`; copy the committed template
 [`android/key.properties.example`](android/key.properties.example) and fill it in.
 Without it the release build fails fast instead of silently falling back to a debug
 signature.

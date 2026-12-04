@@ -17,10 +17,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 
 ---
 
-## [Unreleased] — Android 端（单进程密码库 + 生物识别）
+## [3.2.0] — Android 端（单进程密码库 + 生物识别）
 
-> **未发布。** 以下内容在 `master` 上，不包含在已发布的 v3.1.0 安装包里；
-> 发版前需要先把版本号从 `3.1.0+16` 抬到下一个 minor（`3.2.0+17`），四处同步见文首。
+> **待发布。** 版本号已抬到 `3.2.0+17`（四处同步，`check_extension.mjs` 校验通过）；
+> 打 tag `v3.2.0` 后由 `release.yml` 同时产出 Windows 安装包与 Android APK（arm64）。
 
 ### Added
 
@@ -42,8 +42,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 
 ### Notes
 
-- **产物**：Android 目前**没有商店版本，也没有 Release 资产**，只能本地构建 APK 侧载
-  （`tool/build_android.ps1 -Release` 需要 `android/key.properties`）。
+- **产物**：从 3.2.0 起，`release.yml` 会随 Release 一起发 **`EasyPass-3.2.0-android-arm64.apk`**
+  （正式证书签名，仅 arm64）。3.1.0 及更早的 Release 里没有 Android 产物。
+  本地构建用 `tool/build_android.ps1 -Release`（需要 `android/key.properties`）。
+- **签名**：keystore 与密码只在本机 `keys/`（已 gitignore）与仓库 secrets 里，不入库。
 - **测试**：新增 38 例（数据层 12 / 启动 4 / 生命周期 2 / 剪贴板 3 / 布局 4 / 生物识别 11 /
   活动守卫 2 等），全量 891 例通过；真机（OnePlus PJA110 / Android 16）完成
   「设主密码 → 建条目 → 杀进程 → 重开 → 指纹解锁 → 条目还在」验收。
@@ -54,7 +56,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html):
 
 > **已发布**（tag [`v3.1.0`](https://github.com/CONFISION/EasyPass/releases/tag/v3.1.0)，
 > 2026-10-28）：Release 资产是 **Windows x64 安装包** + `SHA256SUMS.txt` + `release-manifest.json`。
-> **不含 Android 端** —— 那部分代码在本 tag 之后才合入，见上方 Unreleased。
+> **不含 Android 端** —— 那部分代码在本 tag 之后才合入，见上方 3.2.0。
 
 ### Added（新功能 → minor）
 

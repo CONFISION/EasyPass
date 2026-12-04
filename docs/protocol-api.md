@@ -36,7 +36,7 @@
   "clientNonce": "<32 字节随机数的 hex，64 字符>",
   "role": "ui",                 // ui | bridge | agent
   "protocolVersion": 5,
-  "clientVersion": "3.1.0"
+  "clientVersion": "3.2.0"
 }
 ```
 
@@ -48,7 +48,7 @@
 {
   "serverNonce": "<64 hex>",
   "serverProof": "<HMAC-SHA256 hex，64 字符>",
-  "coreVersion": "3.1.0",
+  "coreVersion": "3.2.0",
   "protocolVersion": 5
 }
 ```
@@ -56,7 +56,7 @@
 拒绝（不进入后续步骤，连接随即关闭）：
 
 ```jsonc
-{ "ok": false, "error": "unsupported", "coreVersion": "3.1.0", "protocolVersion": 5 }
+{ "ok": false, "error": "unsupported", "coreVersion": "3.2.0", "protocolVersion": 5 }
 ```
 
 证明算法（`lib/protocol/secure_channel.dart`）：
@@ -84,7 +84,7 @@ tokenBytes  = hexDecode(token)（失败则退回 token 的 UTF-8 字节）
 ```jsonc
 {
   "ok": true,
-  "coreVersion": "3.1.0",
+  "coreVersion": "3.2.0",
   "protocolVersion": 5,
   "role": "ui",
   "capabilities": ["events", "multiType", "uiActions", "shutdown"]
@@ -103,7 +103,7 @@ C++ 桥无法实现 AES/HMAC，走一条**受限的**兼容分支（`lib/core_se
 // 客户端 → 核心（**必须 role 缺省或 "bridge"**）
 { "token": "<daemon.json 里的 token>" }
 // 核心 → 客户端（明文；本连接的后续帧也是明文）
-{ "ok": true, "coreVersion": "3.1.0", "protocolVersion": 5, "role": "bridge", "encrypted": false, "capabilities": [...] }
+{ "ok": true, "coreVersion": "3.2.0", "protocolVersion": 5, "role": "bridge", "encrypted": false, "capabilities": [...] }
 ```
 
 约束：
@@ -433,13 +433,13 @@ UI 拿的是**完整明文**（要显示/编辑密码与 TOTP 种子）：
 
 ```
 # 1) 客户端 → 核心（明文）
-{"hello":"easypass","clientNonce":"9f2c…","role":"ui","protocolVersion":5,"clientVersion":"3.1.0"}
+{"hello":"easypass","clientNonce":"9f2c…","role":"ui","protocolVersion":5,"clientVersion":"3.2.0"}
 # 2) 核心 → 客户端（明文）
-{"serverNonce":"41ab…","serverProof":"d3e1…","coreVersion":"3.1.0","protocolVersion":5}
+{"serverNonce":"41ab…","serverProof":"d3e1…","coreVersion":"3.2.0","protocolVersion":5}
 # 3) 客户端 → 核心（明文）
 {"clientProof":"7c90…"}
 # 4) 核心 → 客户端（密文；解密后）
-{"ok":true,"coreVersion":"3.1.0","protocolVersion":5,"role":"ui","capabilities":["events","multiType","uiActions","shutdown"]}
+{"ok":true,"coreVersion":"3.2.0","protocolVersion":5,"role":"ui","capabilities":["events","multiType","uiActions","shutdown"]}
 
 # 5) 请求（密文）
 {"requestId":"7-1750000000123","action":"listItems","type":"login"}
