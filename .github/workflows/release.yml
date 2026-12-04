@@ -377,7 +377,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk \
+          # --split-per-abi 的产物名带 ABI（见 ci.yml 里的长说明）。
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
             "dist/EasyPass-${{ needs.verify.outputs.version }}-android-arm64.apk"
           ls -l dist
 

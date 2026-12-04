@@ -32,6 +32,16 @@ set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 # Use Unicode for all projects.
 add_definitions(-DUNICODE -D_UNICODE)
 
+# MSVC 14.52（VS 17.14 / VS 18）把 <experimental/coroutine> 从"弃用警告"升级为**编译期
+# 硬错误** C2338（STL1011）。而 local_auth_windows 的插件 CMakeLists 主动加了 /await
+# （MSVC 的旧协程扩展），必须 include 这个头 —— 那个文件不在本仓库，改不了。
+# 官方给的逃生门就是定义这个宏，把硬错误降回警告。
+#
+# 为什么本机能过而 CI 不过：本机 MSVC 是 14.44/14.51，14.52 才改成硬错误。
+# 用 add_compile_definitions 而不是塞进 APPLY_STANDARD_SETTINGS：后者只被 runner/ 和
+# 我们自己的 target 调用，**插件自己的 CMakeLists 不调用它**，覆盖不到。
+add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+
 # Compilation settings that should be applied to most targets.
 #
 # Be cautious about adding new options here, as plugins use this function by
