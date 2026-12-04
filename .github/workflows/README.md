@@ -195,10 +195,10 @@ tag 里的版本（如 `v3.1.0` 的 `3.1.0`）必须与 `pubspec.yaml` 的 `vers
   发布环节只依赖 GitHub 自己的工具链更稳妥。上传的是**整个** `dist/release/<version>/`
   目录。已存在的 tag 重跑时走 `gh release upload --clobber`，
   不会因为「Release 已存在」而失败。
-- 发布说明目前是 `--generate-notes` 自动生成。仓库里那支
-  `installer/release/generate_release_notes.mjs` 需要 `docs/release-<版本>.md`
-  （`docs/` 是本地目录、不入库），所以它是**人工发布时**的收尾步骤，CI 不跑它；
-  想要 CI 也生成的话，得先决定发布说明是否入库。
+- 发布说明：`release.yml` 先找 `docs/release-<版本>.md`（这个文件**入库**，`.gitignore`
+  对 `docs/release-*.md` 有 `!` 例外），存在就用 `--notes-file`；不存在才退回
+  `--generate-notes`。`installer/release/generate_release_notes.mjs` 仍由**人工**在构建后
+  跑（它要读 `release-manifest.json`），把产物表写进同一个文件，CI 不跑它。
 - 如果想在发布前人工确认，把 `gh release create` 加上 `--draft` 即可（一行改动）。
   当前是直接发布正式 Release。
 

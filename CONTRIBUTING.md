@@ -47,11 +47,12 @@ cmd /c windows\runner\check_syntax.bat
 
 CI runs the same set on every push, so a green local run means a green PR.
 
-**Reading the test count.** A Windows run currently reports **730 passing** (63 test files).
-A few platform-specific tests have `skip:` guards on unsupported hosts (DPAPI / system
-clipboard), so a run can report fewer cases than are declared — that is a reduced case
-count, not failures. Do not "fix" the numbers by forcing platform-specific tests to run
-everywhere.
+**Reading the test count.** Do not trust a number written in a document — read the tail of
+your own run. A Windows run currently reports **891 passing** across **70 test files**
+(2026-12-04), but the count moves with every change. A few platform-specific tests have
+`skip:` guards on unsupported hosts (DPAPI / system clipboard), so a run can report fewer
+cases than are declared — that is a reduced case count, not failures. Do not "fix" the
+numbers by forcing platform-specific tests to run everywhere.
 
 If something behaves strangely only when launched from `build\` — no tray icon,
 settings that do not stick — run `cmd /c windows\runner\check_integrity.bat` before

@@ -13,9 +13,10 @@ EasyPass 是本地优先的密码管理器（类 Bitwarden）。**Windows 桌面
   数据落在 `noBackupFilesDir`；**生物识别解锁**把 vaultKey 存进系统钥匙串（Keystore 保护的
   EncryptedSharedPreferences），BiometricPrompt 通过后才读。手机端**不提供**：MCP、浏览器扩展、
   自动填充、三域会话。
-- **当前功能线 3.1.0**：四种条目（login / secure_note / identity / ssh_key）、文件夹图标、搜索前缀
+- **功能线**：四种条目（login / secure_note / identity / ssh_key）、文件夹图标、搜索前缀
   （`type:` / `folder:` / `url:`）、生成器、自动锁定、TOTP、健康报告、加密导出/导入 + Bitwarden 导入、
-  浏览器扩展（native messaging）、**智能体访问（MCP）**、**回收站**。
+  浏览器扩展（native messaging）、**智能体访问（MCP）**、**回收站**；`master` 上另有
+  **Android 手机端 + 生物识别解锁**（未发布）。
 - **智能体访问（3.1.0）**：仅回环的 MCP 端点（固定端口 **47821**，占用即不启动）、按配对发放密钥
   （库里只存 SHA-256）、两种访问模式（逐次审批 / 可信直通）、条目级「开放 / 永久拒绝」硬闸
   （**仅 login / secure_note 可开放**；identity / SSH 由代码硬拒）、秘密只进系统剪贴板、
@@ -24,11 +25,17 @@ EasyPass 是本地优先的密码管理器（类 Bitwarden）。**Windows 桌面
   核心退出变化；桌面锁定不锁 agent 域。
 - **回收站（3.1.0，schema 5）**：删除 = 软删（`password_entries.deleted_at`），可恢复；"彻底删除/清空"
   只在 UI 动作面。
-- **发布状态**：版本 **3.1.0**（`pubspec.yaml` 3.1.0+16），**尚未发版 / 未打 tag**（用户要求缓打）。
+- **发布状态**：**v3.1.0 已发布**（tag `v3.1.0` → `493cf17`，2026-10-28；Release 资产是
+  Windows x64 安装包 + `SHA256SUMS.txt` + `release-manifest.json`）。`master` 上的
+  **Android 端尚未发布**（7 个提交在 tag 之后），下一次发版必须先把四处版本号抬到 `3.2.0`。
 
 文档分工：三份长期规范**入库** —— `docs/technical-spec.md`、`docs/protocol-api.md`、`docs/data-model.md`
 （`.gitignore` 反向放行）。`docs/release-*.md` 也入库（CI 读）。**本地-only**：`HANDOFF.md`、`Plan.md`、
-`docs/agent-mcp-spec.md`、`docs/README.md` 等。不要写"依赖本地文档才能读懂"的入库内容。
+`docs/agent-mcp-spec.md`、`docs/README.md`、`docs/dev-environment.md`、`docs/android-signing.md` 等。
+
+**硬规矩（仓库是公开的）：入库文档不许引用本地-only 文件。** 读者 clone 下来看不到它们，指过去等于
+让人撞墙。要指向就写仓库里真实存在的东西（`AGENTS.md` / `SECURITY.md` / `android/key.properties.example` /
+`tool/build_android.ps1` / `CHANGELOG.md`），或者把事实直接写进该文档。
 
 ## Build / Test / Lint
 
@@ -60,7 +67,8 @@ flutter build apk --debug                                   # Android（先看�
   ③ `android/app/build.gradle.kts` 把 compileSdk 抬到 36（file_picker 的传递依赖
   `flutter_plugin_android_lifecycle` 的 AAR metadata 要求），AGP 9.1.1。
   **release 缺 `android/key.properties` 会 fail fast**（本地真要 debug 签名测试包时加 `-PallowDebugSigning=true`）。
-  完整本机环境（4 个 JDK、Gradle 9.9.2/9.3.1、SDK 组件、设备、磁盘占用）见 **`docs/dev-environment.md`**。
+  完整本机环境（4 个 JDK、Gradle 9.9.2/9.3.1、SDK 组件、设备、磁盘占用）由维护者本地记录，
+  **不入库**（公开仓库里没有对应文件）。
 - **打包字体是子集（不是原版）**：`assets/fonts/` 里两个 Maple Mono 各 **~5.17MB**（GB2312 **汉字**全量 +
   App UI 文案字符 + 基础拉丁/标点；原字体本身缺的少量 GB2312 符号不覆盖）；完整原版每字重 ~19.7MB，
   只在 git 历史里。GB2312 之外的字/繁体由系统字体**逐字回退**（可读，字形不同）。重新生成：
@@ -218,7 +226,8 @@ FAB 放在 body 的 Stack+Positioned（否则 floating SnackBar 会被抬高）�
 
 语义化 `major.minor.patch`：架构/安全模型重构 → major；功能变更 → minor；修复/打磨 → patch。
 功能变更时同步：`pubspec.yaml`、设置页显示、扩展 `manifest.json`、`.iss` 的 `MyAppVersion` / `VersionInfoVersion`。
-当前 **3.1.0**（尚未发版、tag 缓打，用户决定）。
+当前 **3.1.0**（已发布，`v3.1.0`）；`master` 上的 Android 端属未发布内容，
+发版时按"功能变更 → minor"抬到 **3.2.0**（四处同步 + `CHANGELOG` 改名 `[Unreleased]` 段）。
 
 ## Git Workflow
 
@@ -322,6 +331,6 @@ agent 交付前仍需本地跑：`flutter analyze --no-pub`、`flutter test --no
   **不参与 CI 门禁**，CI 只做脚本语法检查。
 - 扩展打包：`node browser_extension/tools/build_extension_zip.mjs`（`--dry-run` 校验；白名单打包）。
 - 发布产物与哈希由脚本生成，不要手抄：`installer/release/README.md`。
-- `Plan.md`（本地）是路线图；改架构先看 `docs/technical-spec.md`，改协议先看 `docs/protocol-api.md`，
-  改 schema 先看 `docs/data-model.md`。
+- 改架构先看 `docs/technical-spec.md`，改协议先看 `docs/protocol-api.md`，改 schema 先看
+  `docs/data-model.md`。维护者的路线图/交接笔记是本地文件，不入库。
 

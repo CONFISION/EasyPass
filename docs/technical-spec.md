@@ -1,6 +1,7 @@
 # EasyPass 技术规范（系统架构，3.1.0）
 
-> **入库文档**（`.gitignore` 反向规则放行）。本文描述**当前代码**（版本 3.1.0、schema 5）。
+> **入库文档**（`.gitignore` 反向规则放行）。本文描述 `master` 上的**当前代码**（版本 3.1.0+
+> 未发布的 Android 端，schema 5）。**已发布的 v3.1.0 只含 Windows 安装包**，见 `CHANGELOG.md`。
 >
 > 阅读顺序建议：`AGENTS.md`（仓库约定）→ **本文**（系统怎么运转）→
 > `docs/protocol-api.md`（对外接口契约）→ `docs/data-model.md`（数据模型）。
@@ -64,7 +65,8 @@ Android 版**没有核心服务进程**：`easypass_core` 是为桌面设计的�
   隐藏「智能体访问」。手机端**不提供**：MCP、浏览器扩展、自动填充、三域会话、
   `agent_audit`/配对。
 - **构建**：`android/`（Gradle 9.3.1 + AGP 9.1.1 + Kotlin 2.4.0，compileSdk 36，minSdk 24）；
-  构建环境要求与签名流程见 `docs/android-signing.md`（本地文档）与 `tool/build_android.ps1`。
+  构建环境要求见 `AGENTS.md` 的安卓构建说明、签名流程见 `android/key.properties.example`
+  与 `tool/build_android.ps1`（缺 `key.properties` 时 release 构建 fail fast）。
 
 ---
 
@@ -141,8 +143,8 @@ UI 冷启动时若没有核心，会**自动拉起**——用户先点扩展还�
 
 
 > **验证状态**：本表描述的是当前代码的实际行为；2026-10-28 已在 Windows 真机确认
-> "核心/界面分离""托盘两档退出""界面单实例""关窗即锁"。不要从本文推断"已验证"，
-> 以用户真机验收与 `HANDOFF.md` 的当前状态为准。
+> "核心/界面分离""托盘两档退出""界面单实例""关窗即锁"。不要从本文推断"已验证"——
+> 以发布说明（`docs/release-*.md`）、`CHANGELOG.md` 与你自己在真机上的复核为准。
 
 ### 3.4 核心自身
 
@@ -430,7 +432,7 @@ node browser_extension/tools/build_extension_zip.mjs --dry-run   # 扩展包到�
 ## 12. 智能体接口（MCP，3.1.0）
 
 > 给"要接 AI 智能体"的人看：怎么开、怎么配对、能用什么、边界在哪。
-> 设计取舍与威胁模型的完整讨论在本地文档 `docs/agent-mcp-spec.md`（不入库）。
+> 威胁模型与已知限制见 `SECURITY.md` 的 Agent access 小节。
 
 ### 12.1 一句话
 
@@ -656,9 +658,14 @@ claude mcp add --transport http easypass http://127.0.0.1:47821/mcp \
 
 **入库现状**：`docs/*` 在 `.gitignore` 里被整体忽略，但**三份长期规范已用反向规则入库**
 （`.gitignore` 的 `!docs/technical-spec.md` / `!docs/protocol-api.md` / `!docs/data-model.md`），
-`docs/release-*.md` 也在库内（CI 发布任务要读它）。其余本地文档（`Plan.md`、`HANDOFF.md`、
-`docs/agent-mcp-spec.md` 等）保持本地。**新增 docs 文件要么加一条 `!` 例外，要么用 `git add -f`**；
-不要为图省事改掉整条忽略规则（会把本地文档一起放出来，需要先确认）。
+`docs/release-*.md` 也在库内（CI 发布任务要读它）。其余是维护者本地的设计记录与交接笔记，
+**不入库**。**新增 docs 文件要么加一条 `!` 例外，要么用 `git add -f`**；不要为图省事改掉整条
+忽略规则（会把本地文档一起放出来，需要先确认）。
+
+**入库文档的硬规矩：不要引用本地-only 文件。** 读者 clone 下来就看不到它们（例如
+`docs/android-signing.md`、`docs/dev-environment.md`、`docs/agent-mcp-spec.md`、路线图/交接笔记）。
+需要指向时，写进仓库里真实存在的文件（`AGENTS.md`、`SECURITY.md`、`android/key.properties.example`、
+`tool/build_android.ps1`），或在本文里把事实讲全。
 
 **一致性检查**（改代码后跑一遍，把结果与本文对照）：
 

@@ -58,15 +58,20 @@ Flutter 界面 ┘     回环 TCP · 协议 5 · 全帧加密
 ## 安装
 
 **Windows** —— 从[发布页](https://github.com/CONFISION/EasyPass/releases)下载
-`EasypassSetup.exe` 直接运行：按用户安装、免管理员、可选随系统启动。安装包**未代码签名**，
-SmartScreen 可能提示未知发布者。
+`EasyPass-<版本>-windows-x64-setup.exe`（当前是 `EasyPass-3.1.0-windows-x64-setup.exe`）
+直接运行。安装包本体叫 `EasypassSetup.exe`，上传时改名以便区分版本：按用户安装、
+免管理员、可选随系统启动。安装包**未代码签名**，SmartScreen 可能提示未知发布者。
+
+已发布的 **v3.1.0** 只有 Windows 安装包。**Android 尚未进入任何 Release**——代码在
+`master` 上，随下一个 minor 版本一起发。
 
 > **Windows + Android。** Linux 桌面适配不在本主分支上 —— 它在仓库的 `linux` 分支里。
 
 Windows 保险库位置：`easypass.exe` 旁边（`%LOCALAPPDATA%\Programs\EasyPass\`）。
 Android 保险库位置：App 私有 `noBackupFilesDir`（永不进云备份）。
 
-**Android** 暂无商店版本；自行构建 APK 后用 `adb install -r` 安装。
+**Android** 暂无商店版本、也没有 Release 产物；自行构建 APK 后用 `adb install -r` 安装。
+release 构建需要 `android/key.properties`（模板 `android/key.properties.example` 在仓库里）。
 
 ## 从源码构建
 

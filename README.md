@@ -67,10 +67,16 @@ app locks on `paused`. MCP, the browser extension and autofill are Windows-only.
 
 ## Install
 
-**Windows** — download `EasypassSetup.exe` from the
-[releases page](https://github.com/CONFISION/EasyPass/releases) and run it: per-user
+**Windows** — download `EasyPass-<version>-windows-x64-setup.exe` from the
+[releases page](https://github.com/CONFISION/EasyPass/releases) (the current one is
+`EasyPass-3.1.0-windows-x64-setup.exe`) and run it. The installer is built as
+`EasypassSetup.exe` and renamed on upload so versions stay distinguishable: per-user
 install, no administrator rights, optional start at logon. It is **not code-signed**,
 so SmartScreen may warn about an unknown publisher.
+
+The published **v3.1.0** release contains the **Windows installer only**. **Android has
+not been released yet** — that code lives on `master` and ships with the next minor
+version.
 
 > **Windows + Android.** The Linux desktop port is not part of this branch — it lives
 > in the `linux` branch of this repository.
@@ -78,8 +84,12 @@ so SmartScreen may warn about an unknown publisher.
 The Windows vault lives next to `easypass.exe` (`%LOCALAPPDATA%\Programs\EasyPass\`).
 The Android vault lives in the app's private `noBackupFilesDir` (never in cloud backup).
 
-**Android** — there is no store release yet; build an APK (see below) and install it with
-`adb install -r build/app/outputs/flutter-apk/app-release.apk`.
+**Android** — no store listing and no release asset yet; build an APK (see below) and
+install it with `adb install -r build/app/outputs/flutter-apk/app-release.apk`.
+A release build needs `android/key.properties`; copy the committed template
+[`android/key.properties.example`](android/key.properties.example) and fill it in.
+Without it the release build fails fast instead of silently falling back to a debug
+signature.
 
 ## Build from source
 
