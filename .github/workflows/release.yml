@@ -301,12 +301,19 @@ jobs:
           set -euo pipefail
           keystore="${RUNNER_TEMP}/easypass-upload.jks"
           printf '%s' "$KS_B64" | base64 --decode > "$keystore"
-          # 断言解出来的确实是 JKS：magic 是 FE ED FE ED（PKCS#12 是别的，这里不猜，直接报错）。
+          # 先做一次廉价的完整性检查：JKS 的 magic 是 FE ED FE ED，PKCS#12 以 30 82 开头。
+          # 注意 JDK 9+ 的 keytool 默认生成 **PKCS12**（-storetype 不写就是 PKCS12），
+          # 两种都必须认；只认 JKS 会把正确的 keystore 误判成坏的。
           magic=$(head -c 4 "$keystore" | od -An -tx1 | tr -d ' \n')
-          if [ "$magic" != "feedfeed" ]; then
-            echo "::error::keystore 解出来不是 JKS（magic=$magic）。检查 ANDROID_KEYSTORE_BASE64 是否完整。"
-            exit 1
-          fi
+          case "$magic" in
+            feedfeed|3082*) echo "keystore magic=$magic" ;;
+            *) echo "::error::keystore 头部不对（magic=$magic）。多半是 ANDROID_KEYSTORE_BASE64 被截断或带换行。"
+               exit 1 ;;
+          esac
+          # 真正的权威校验：用 keytool 去打开它。base64 传坏了、密码不对，这里都会立刻暴露，
+          # 比等到 Gradle 阶段报一句含糊的 "Keystore was tampered with" 好定位得多。
+          keytool -list -keystore "$keystore" -storepass "$KS_PASS" > /dev/null
+          echo 'keystore 可用（keytool 能打开，密码正确）'
           # 用 printf 而不是 heredoc：heredoc 的缩进会被写进文件，properties 里虽然会被
           # trim，但没必要留这个坑。密码里含 # / = 也照样安全（properties 不做 shell 展开）。
           {

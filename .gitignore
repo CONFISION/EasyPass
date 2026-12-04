@@ -70,8 +70,14 @@ HANDOFF.md
 # .github/workflows/README.md.
 node_modules/
 
-# Browser extension signing key (determines the fixed extension ID)
+# Browser extension signing key (determines the fixed extension ID) 与 Android
+# 发布 keystore（keys/easypass-upload.jks + 密码文件）都在这里。丢了就再也签不出
+# 能覆盖升级的包，所以整个目录一律不进 git。
 keys/
+# 即便将来有人改了上面那条规则，这几个后缀也不许进库。
+*.jks
+*.keystore
+*.p12
 
 # Local diagnostic logs copied out of the browser
 log/
