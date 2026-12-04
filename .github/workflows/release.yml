@@ -14,8 +14,10 @@ permissions:
   contents: read
 
 env:
-  # 与 ci.yml 保持一致：见那里的注释（Dart ^3.12.2 / .metadata revision / owner 本机）。
-  FLUTTER_VERSION: 3.47.5
+  # 与 ci.yml 保持一致（必须是同一个版本）：见 ci.yml 里那段注释的完整理由。
+  # 要点：android/ 用 AGP 9.1.1，Flutter 3.47.x 的 Gradle 插件仍依赖 AGP 内部
+  # 类 VersionUtilsKt（9.1.x 已移除），只在 3.50+ 才迁到公开 gradle-api。
+  FLUTTER_VERSION: 3.50.1
 
 jobs:
   # ─── 门禁：版本号四方契约 + tag 一致性 ───────────────────────────────────

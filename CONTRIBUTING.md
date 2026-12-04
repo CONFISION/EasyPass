@@ -45,7 +45,9 @@ node browser_extension/tools/smoke_popup_extra.mjs
 cmd /c windows\runner\check_syntax.bat
 ```
 
-CI runs the same set on every push, so a green local run means a green PR.
+CI runs the same set on every push, so a green local run means a green PR. On top of that,
+CI builds a **debug APK** for Android (see `tool/build_android.ps1` for the local equivalent) —
+so a Kotlin / manifest / resource / NDK break fails the build even though no test covers it.
 
 **Reading the test count.** Do not trust a number written in a document — read the tail of
 your own run. A Windows run currently reports **891 passing** across **70 test files**

@@ -7,7 +7,7 @@
 
 | 文件 | 触发 | 做什么 |
 | --- | --- | --- |
-| `ci.yml` | push 到 `master`、任何 `pull_request` | Windows 上跑 analyze / test / 扩展静态检查 + 三个 jsdom 冒烟 / `tool/ui_probe` 脚本语法 / runner 语法检查 |
+| `ci.yml` | push 到 `master`、任何 `pull_request` | **两个作业**：Windows 上跑 analyze / test / 扩展静态检查 + 三个 jsdom 冒烟 / `tool/ui_probe` 脚本语法 / runner 语法检查；Linux 上真编一个 **debug APK**（Kotlin / manifest / 资源 / jni 原生库） |
 | `release.yml` | 推送 `v*` 形式的 tag（如 `v3.0.0`） | Windows 装包，汇总 `SHA256SUMS.txt` 并创建 GitHub Release |
 
 两个文件的注释都是中文；`name:`（Actions 界面里显示的步骤名）保持英文，便于在
@@ -27,13 +27,11 @@ on:
   （`concurrency: ci-${{ github.ref }}`）。
 - 权限只有 `contents: read`，不写任何东西。
 
-### 唯一的任务：Windows
+### 任务一：Windows（门禁）
 
-跑在 `windows-latest` 上，因为 Windows 是本仓库唯一支持的平台（Linux 适配在 `linux` 分支）。
-
-  `easypass_daemon_terminate_test.dart` 的
-SIGTERM 路径）在 Windows 上**不注册用例**，所以 Windows 上的报告最接近"全绿即真绿"，
-断言也不会因平台而漂移（见 AGENTS.md 的 Build/Test/Lint）。步骤顺序：
+跑在 `windows-latest` 上。理由：部分平台相关用例（`easypass_daemon_terminate_test.dart` 的
+SIGTERM 路径、DPAPI / 系统剪贴板）在别的系统上**不注册**或走 `skip:`，所以 Windows 上的
+报告最接近"全绿即真绿"，断言也不会因平台而漂移（见 AGENTS.md 的 Build/Test/Lint）。步骤顺序：
 
 1. `flutter pub get`
 2. `flutter analyze --no-pub`
@@ -42,6 +40,32 @@ SIGTERM 路径）在 Windows 上**不注册用例**，所以 Windows 上的报�
    → `smoke_content.mjs` → `smoke_popup.mjs` → `smoke_popup_extra.mjs`
 5. `tool/ui_probe` 的 PowerShell 脚本语法解析（只校验，不启动应用；真机验收仍由人本地跑）
 6. 准备 `windows/flutter/ephemeral` → `cmd /c windows\runner\check_syntax.bat`
+
+### 任务二：Android（真编一个 debug APK）
+
+跑在 `ubuntu-latest` 上 —— Android 构建只依赖 JDK + Android SDK + Gradle，与 Windows 无关，
+Linux 上更快更省。它补上了 windows 作业验证不到的一大块：**MainActivity.kt 的编译、
+AndroidManifest 合并、资源打包、以及 jni 插件那把 CMake 原生库**。
+
+| 步骤 | 说明 |
+| --- | --- |
+| 装 JDK 21 | 与本机 JBR 21 一致（AGP 9.x 的稳妥搭配）；Kotlin 的 `jvmTarget` 仍是 17 |
+| 装 NDK `28.2.13676358` + SDK `cmake;3.22.1` | 运行器只带 NDK 27.3 / 29.0 / 30.0、CMake 是系统装的那份；AGP 要的是 SDK 里的 `cmake;3.22.1` |
+| `flutter pub get` → `flutter build apk --debug` | 产物 `build/app/outputs/flutter-apk/app-debug.apk` |
+| 归档 APK | artifact `easypass-debug-apk`（保留 7 天），用于侧载复验，**不是发布产物** |
+
+几个关键约束：
+
+- **只编 debug**。release 需要 `android/key.properties`，缺了会按设计 fail fast（防止发布流水线
+  把 debug 证书的包当正式产物）。CI 不持有签名材料，也不该绕过这个闸。
+- **不用仓库里的 `.gradle_home`**。那是本机为了绕开 scoop 那份跨 Gradle 版本污染的缓存才
+  引入的（见 AGENTS.md 的安卓构建三坑）；CI 的运行器是干净的，用默认 `GRADLE_USER_HOME`。
+- **gradlew / gradle-wrapper.jar 不入库**（`android/.gitignore` 里忽略），Flutter 会在必要时
+  从自己的 artifact 缓存注入 —— 所以 CI 不需要额外 `gradle wrapper` 步骤。
+- **Flutter 版本必须 ≥ 3.50**：`android/settings.gradle.kts` 用 AGP 9.1.1，而 Flutter 3.47.x 的
+  Gradle 插件仍 import AGP 内部的 `internal/utils/VersionUtilsKt`（`VersionFetcher.getKGPVersion`
+  会调它），该文件在 AGP 9.1.x 里已挪进 `internal/utils/KgpUtils` —— 用 3.47 会在配置阶段直接崩。
+  这就是 `FLUTTER_VERSION` 定在 3.50.1 的原因（两个作业必须同版本）。
 
 ### jsdom 从哪来（为什么仓库根多了一个 package.json）
 
@@ -95,11 +119,11 @@ flutter assemble --no-version-check --output=build `
 - **不跑 MSBuild / 不编译 C++ 原生代码**：真正的 `flutter build windows` 只在
   release.yml 里跑。`check_syntax.bat` 只能保证源码能过 cl.exe 的解析与类型检查
   （`/Zs` 不产出文件），链接期问题仍要真机构建才能发现。
+  Android 那边则相反：**真的编出一个 APK**（debug），所以 Kotlin / manifest / 资源 / NDK
+  这部分是编译级验证，不是语法级。
 - **不跑 `check_integrity.bat`**：它检查的是工作区的强制完整性标签（agent 沙箱
   workspace-write 会打 Low 标签），对 GitHub runner 没有意义。
 
-
-  代价是多机位维护。
 - **不做 `dart format` 检查**：本仓库刻意不跑 `dart format`（见 AGENTS.md），
   门禁只有 `flutter analyze`。
 
@@ -206,15 +230,17 @@ tag 里的版本（如 `v3.1.0` 的 `3.1.0`）必须与 `pubspec.yaml` 的 `vers
 
 ## 维护备忘
 
-- **Flutter 版本**：两个工作流都用 `FLUTTER_VERSION: 3.47.5` 精确固定
-  （channel `stable`，自带 Dart 3.13.4，满足 `pubspec.yaml` 的 `^3.12.2`；
-  `.metadata` 记录的 revision `6a19cca5…` 就是 3.47.5，与本机一致）。
+- **Flutter 版本**：两个工作流都用 `FLUTTER_VERSION: 3.50.1` 精确固定
+  （channel `stable`，自带 Dart 3.14.0，满足 `pubspec.yaml` 的 `^3.12.2` 与
+  `pubspec.lock` 的 `dart >=3.13.0`；也与维护者本机一致）。
+  **下限由 Android 决定**：`android/` 用 AGP 9.1.1，只有 Flutter 3.50+ 的 Gradle 插件
+  才不依赖 AGP 内部的 `VersionUtilsKt`（详见上文 Android 小节）。
   升级 Flutter 时改这两个 `env` 里的数字即可 —— 不要改成 `channel: stable` 的
   浮动写法，那样 CI 会在某天因为上游发版而无声地换工具链。
 - **Node 版本**：`NODE_VERSION: 24.22.0`，受 jsdom 的 `engines` 约束。升级 jsdom 时
   一并检查。
 - **第三方 action**：用的是各大版本 tag（`actions/checkout@v7`、
-  `actions/setup-node@v7`、`actions/upload-artifact@v7`、
+  `actions/setup-node@v7`、`actions/setup-java@v6`、`actions/upload-artifact@v7`、
   `actions/download-artifact@v8`、`subosito/flutter-action@v2`）。若要进一步收紧供应链，
   可以改成按 commit SHA 钉死（Dependabot 能帮忙自动更新）。
 - **本地跑同样的检查**（CI 之外的自检顺序）：
@@ -223,16 +249,17 @@ tag 里的版本（如 `v3.1.0` 的 `3.1.0`）必须与 `pubspec.yaml` 的 `vers
   flutter test --no-pub
   npm ci && npm run test:extension     # check_extension + 三个 jsdom 冒烟
   cmd /c windows\runner\check_syntax.bat
+  .\tool\build_android.ps1             # Android 全链路（CI 那个作业的本地等价物）
   ```
 - **改完工作流先 lint**：
   ```bash
   # 任选其一，能在推送前抓出 YAML 结构/表达式/上下文错误
   actionlint .github/workflows/ci.yml .github/workflows/release.yml
   ```
-  本次提交的两个文件已用 actionlint v1.7.12 校验通过（0 问题），并用 PowerShell AST
-  解析器逐个检查过所有 `shell: pwsh` 的 `run:` 块、用 `bash -n` 检查过所有 bash 块；
-  release 任务里"假产物 → `collect_artifacts.mjs` → `sha256sum -c`"这条链路也在本地
-  用临时目录完整跑通过（跑完把临时产物删干净）。
+  历史上这两个文件用 actionlint v1.7.12 校验过；**新增 Android 作业的那次改动没有重新跑
+  actionlint**（本机没装），只用一个 Dart 脚本把两份 YAML 解析成 AST、逐个打印 job / runner /
+  `uses:` 做了结构校验。新增 `actions/setup-java@v6` 的主版本号是查 `git ls-remote --tags`
+  确认存在的（v7 不存在）。下次动工作流时把 actionlint 补上更稳。
 
 ### 尚未在真实 runner 上验证的部分
 
@@ -241,8 +268,11 @@ tag 里的版本（如 `v3.1.0` 的 `3.1.0`）必须与 `pubspec.yaml` 的 `vers
 
 - `choco install innosetup` 在 windows-latest 上的实际安装路径与耗时；
   ISCC 编译 `.iss` 时能否找到 `Languages\ChineseSimplified.isl`（预期能，见上文）。
-- `subosito/flutter-action` 拉取 3.47.5 的速度，以及 `flutter test` / `flutter build
+- `subosito/flutter-action` 拉取 3.50.1 的速度，以及 `flutter test` / `flutter build
   windows` 在 runner 上的耗时（`timeout-minutes` 已给 45 / 60 分钟，按需调整）。
+- **Android 作业第一次跑**：`sdkmanager "ndk;28.2.13676358"` 的下载耗时（约 1 GB 级），
+  以及 `flutter build apk --debug` 在 2 核 runner 上能否压进 45 分钟。若超时，
+  优先考虑用 `--target-platform android-arm64` 只编一个 ABI，而不是放宽超时。
 - ci.yml 里"准备 `windows/flutter/ephemeral`"那一步的耗时：它包含一次引擎产物下载
   （约百 MB）和一次 Dart kernel 编译。命令本身已在本机（隔离副本里）验证过，但没在
   runner 上计时。

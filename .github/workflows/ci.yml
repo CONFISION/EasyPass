@@ -19,13 +19,17 @@ permissions:
   contents: read
 
 env:
-  # Flutter 3.47.5（channel stable，自带 Dart 3.13.4）。三条依据：
-  #   1) pubspec.yaml 要求 Dart ^3.12.2 —— 3.13.4 满足；
-  #   2) .metadata 记录的 revision 6a19cca56475dbfba1478ee68d7bd0c2ef891da1 就是 3.47.5；
-  #   3) owner 本机 `flutter --version` 同样是 3.47.5，CI 与本机的工具链因此一致。
-  # subosito/flutter-action 会按这个精确版本去官方归档下载
-  # （flutter_windows_3.47.5-stable.zip 已验证存在）。升级 Flutter 时只改这一处。
-  FLUTTER_VERSION: 3.47.5
+  # Flutter 3.50.1（channel stable，自带 Dart 3.14.0）。选择依据：
+  #   1) pubspec.yaml 要求 Dart ^3.12.2，pubspec.lock 的 sdks 要求 dart >=3.13.0 —— 满足；
+  #   2) **Android 硬约束**：android/settings.gradle.kts 用 AGP 9.1.1，而 Flutter 3.47.x 的
+  #      Gradle 插件仍 import AGP 内部 API `internal/utils/VersionUtilsKt`（VersionFetcher
+  #      在 apply 期调 getKotlinAndroidPluginVersion），该文件在 AGP 9.1.x 里已被挪进
+  #      `internal/utils/KgpUtils`；3.50 才有 [AGP 9.1.0 Migration #1..#9] 改用公开 gradle-api。
+  #      实测：AGP 9.1.1 的 76 个 jar 里 VersionUtilsKt 已不存在 → 3.47.x + AGP 9.1.1 会在
+  #      配置阶段崩在 FlutterPlugin 里，所以两个作业必须同一个 Flutter 版本；
+  #   3) 维护者本机 `flutter --version` 也是 3.50.1，Android 端在这个版本上构建并真机验收过。
+  # 升级 Flutter 时改这一处，并同步 release.yml 与 .github/workflows/README.md。
+  FLUTTER_VERSION: 3.50.1
   # jsdom 30.1.3（根 package.json 里精确锁定）的 engines 要求
   # node ^22.22.2 || ^24.15.0 || >=26.0.0；24.22.0 是当前 LTS。
   NODE_VERSION: 24.22.0
@@ -33,8 +37,8 @@ env:
 jobs:
   windows:
     name: Windows — analyze / test / extension / runner syntax
-    # 见 AGENTS.md）。主分支只支持 Windows（Linux 适配在 git 的 linux 分支），所以门禁放在 Windows 上。
-    # Windows 上不注册用例（见 AGENTS.md），所以门禁放在 Windows 上。
+    # 为什么门禁在 Windows 上：部分平台相关用例（SIGTERM 路径、DPAPI、系统剪贴板）在别的
+    # 操作系统上不注册或走 skip，Windows 的报告才是最接近"全绿即真绿"的那一份。
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -137,3 +141,85 @@ jobs:
 
       - name: Runner syntax check (check_syntax.bat)
         run: cmd /c windows\runner\check_syntax.bat
+
+  # ─── Android：把 APK 真的编出来 ──────────────────────────────────────────
+  # 为什么单独一个作业、跑在 ubuntu：
+  #   · Android 构建与 Windows 无关（JDK + Android SDK + Gradle），Linux 上更快更省；
+  #   · 上面的 windows 作业只做 analyze / test —— 编译不到 MainActivity.kt、manifest 合并、
+  #     资源打包，以及 jni 插件的 CMake 原生库。只有真编一次 APK 才验证得到这些。
+  # 为什么只编 debug：release 需要 android/key.properties（签名材料不入库），
+  #   缺了会按设计 fail fast；debug 走 debug keystore，刚好验证整条编译链。
+  android:
+    name: Android — build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # 用 JDK 21：与本机（Android Studio 自带 JBR 21）一致，也是 AGP 9.x 的稳妥搭配。
+      # Kotlin 的 jvmTarget 仍是 17（android/app/build.gradle.kts），高版本 JDK 编 17 字节码没问题。
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      # 运行器镜像只带 NDK 27.3 / 29.0 / 30.0，而 flutter.ndkVersion 是 28.2.13676358
+      # （jni 插件的 externalNativeBuild 需要它）。CMake 同理：AGP 会找 SDK 里的
+      # `cmake;3.22.1`（镜像现有的是系统 CMake，不是 SDK 包）。两个都显式装。
+      - name: Install Android NDK 28.2.13676358
+        shell: bash
+        run: |
+          set -euo pipefail
+          # sdkmanager 一般在 PATH 上；没上就按镜像的固定布局去找，省得为这个改环境。
+          if ! command -v sdkmanager > /dev/null; then
+            sdkmanager="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          else
+            sdkmanager="$(command -v sdkmanager)"
+          fi
+          echo "sdkmanager -> $sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" --install "ndk;28.2.13676358" "cmake;3.22.1"
+          ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk"
+          ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmake"
+
+      # 出问题时这些就是第一条线索，省得再猜。
+      - name: Toolchain info
+        shell: bash
+        run: |
+          flutter --version
+          java -version
+          ls "$ANDROID_HOME/ndk"
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      # GRADLE_USER_HOME 用运行器默认值：仓库里的 .gradle_home 是**本机**为了绕开
+      # scoop 那份跨 Gradle 版本污染的缓存才引入的，CI 的运行器是干净的。
+      - name: flutter build apk --debug
+        run: flutter build apk --debug
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          test -f "$apk"
+          ls -l "$apk"
+
+      # 归档给真机侧载用（这不是发布产物）。
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: easypass-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
