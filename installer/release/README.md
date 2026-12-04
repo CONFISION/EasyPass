@@ -39,16 +39,18 @@ node installer/release/generate_release_notes.mjs
 - 只想预检、不写文件：`node installer/release/collect_artifacts.mjs --dry-run`
   （会**真的算一遍** SHA-256 并列出将写入的内容，但一个文件都不写；机器上还没构建过产物时它以 0 退出，
   加 `--strict` 就可以像正式运行一样以非零码失败）。
-- 这一版只发 Windows（Linux 产物已移出主分支）。
+- **发 Android**：先 `flutter build apk --release --target-platform android-arm64`
+  （需要 `android/key.properties`），再给收集脚本加 `--require android-apk`。
+  APK 默认是可选项 —— 主分支的 Android 端尚未发版，且签名材料不入库。
 - 扩展商店包也要一起发（默认它是可选项，存在就收）：加 `--require extension`。
-- 产物不在默认位置：`--installer <path>` / `--extension <path>` / `--extra <path>`。
+- 产物不在默认位置：`--installer <path>` / `--android-apk <path>` / `--extension <path>` / `--extra <path>`。
 
 ## 产物与默认路径
 
 | 产物 | 默认路径 | 必需 | 由谁产出 |
 | --- | --- | --- | --- |
 | Windows 安装包 | `build/installer/EasypassSetup.exe` | 是 | `ISCC.exe installer/easypass_setup.iss` |
-
+| Android APK | `build/app/outputs/flutter-apk/app-release.apk` | 否（发 Android 时用 `--require android-apk`） | `flutter build apk --release --target-platform android-arm64` |
 | 扩展商店包 | `dist/easypass-extension-<version>.zip` | 否 | `node browser_extension/tools/build_extension_zip.mjs` |
 
 ## 产出（默认 `dist/release/<version>/`）

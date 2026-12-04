@@ -220,13 +220,157 @@ jobs:
           path: dist/*.exe
           if-no-files-found: error
 
+  # ─── Android：签名 APK（arm64）─────────────────────────────────────────
+  # 与 Windows 作业并列，同样 needs: verify。只出 **arm64** 一个 ABI（用户决定）：
+  # 真机全是 arm64，v7a/x86_64 只对 32 位老机器与模拟器有意义。
+  #
+  # 签名材料从不入库：keystore 与密码来自仓库 secrets，构建时落成 android/key.properties。
+  # **缺 secret 就直接失败**——这不是洁癖：android/app/build.gradle.kts 里那道 fail fast
+  # 就是为了不让"debug 证书的包"被当成正式产物发出去，CI 不该绕过它。
+  #
+  # 需要的 secrets（Settings → Secrets and variables → Actions）：
+  #   ANDROID_KEYSTORE_BASE64      keystore 的 base64（`certutil -encode` / `base64 -w0`）
+  #   ANDROID_KEYSTORE_PASSWORD    keystore 密码（keytool -storepass）
+  #   ANDROID_KEY_ALIAS            发布 key 别名（keytool -alias，模板里是 upload）
+  #   ANDROID_KEY_PASSWORD         该 key 的密码（keytool -keypass）
+  android:
+    name: Android APK (signed, arm64)
+    runs-on: ubuntu-latest
+    needs: verify
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check signing secrets are configured
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ -n "${KS_B64}" ] || missing+=('ANDROID_KEYSTORE_BASE64')
+          [ -n "${KS_PASS}" ] || missing+=('ANDROID_KEYSTORE_PASSWORD')
+          [ -n "${KEY_ALIAS}" ] || missing+=('ANDROID_KEY_ALIAS')
+          [ -n "${KEY_PASS}" ] || missing+=('ANDROID_KEY_PASSWORD')
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::缺少签名 secrets：${missing[*]}。配好之前 release 不该产出 Android 包。"
+            exit 1
+          fi
+          echo '签名 secrets 齐备'
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      # 与 ci.yml 的 Android 作业同样的两个 SDK 组件（理由见那边的注释）。
+      - name: Install Android NDK 28.2.13676358 + cmake;3.22.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v sdkmanager > /dev/null; then
+            sdkmanager="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          else
+            sdkmanager="$(command -v sdkmanager)"
+          fi
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" --install "ndk;28.2.13676358" "cmake;3.22.1"
+
+      # base64 → keystore 文件 + 生成 android/key.properties（已被 android/.gitignore 忽略）。
+      # storeFile 用**绝对路径**：gradle 的 file() 相对 android/app/ 解析，绝对路径最不容易错。
+      - name: Materialize keystore + key.properties
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keystore="${RUNNER_TEMP}/easypass-upload.jks"
+          printf '%s' "$KS_B64" | base64 --decode > "$keystore"
+          # 断言解出来的确实是 JKS：magic 是 FE ED FE ED（PKCS#12 是别的，这里不猜，直接报错）。
+          magic=$(head -c 4 "$keystore" | od -An -tx1 | tr -d ' \n')
+          if [ "$magic" != "feedfeed" ]; then
+            echo "::error::keystore 解出来不是 JKS（magic=$magic）。检查 ANDROID_KEYSTORE_BASE64 是否完整。"
+            exit 1
+          fi
+          # 用 printf 而不是 heredoc：heredoc 的缩进会被写进文件，properties 里虽然会被
+          # trim，但没必要留这个坑。密码里含 # / = 也照样安全（properties 不做 shell 展开）。
+          {
+            printf 'storeFile=%s\n' "$keystore"
+            printf 'storePassword=%s\n' "$KS_PASS"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$KEY_PASS"
+          } > android/key.properties
+          chmod 600 android/key.properties
+          echo 'android/key.properties 已生成（内容不打印）'
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: flutter build apk --release (arm64 only)
+        run: flutter build apk --release --target-platform android-arm64
+
+      # 三重断言：文件在、ABI 只有 arm64、签名**不是** debug 证书。
+      # 第三条是关键：build.gradle.kts 有 -PallowDebugSigning 逃生门，这里不允许它生效。
+      - name: Verify APK (arm64 + not debug-signed)
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          test -f "$apk"
+          ls -l "$apk"
+          if unzip -l "$apk" | grep -Eq 'lib/(armeabi-v7a|x86|x86_64)/'; then
+            echo "::error::APK 里出现了非 arm64 的 ABI，--target-platform android-arm64 没生效"
+            exit 1
+          fi
+          build_tools="${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/$(ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" | sort -V | tail -1)"
+          echo "apksigner: $build_tools/apksigner"
+          certs="$("$build_tools/apksigner" verify --print-certs "$apk")"
+          echo "$certs"
+          if echo "$certs" | grep -qi 'CN=Android Debug'; then
+            echo "::error::APK 用的是 debug 证书 —— 签名 secrets 或 build.gradle.kts 的签名配置有问题"
+            exit 1
+          fi
+          echo '签名：非 debug 证书'
+
+      # 与 Windows 安装包同样的命名约定：带版本号，release 页面上才分得清。
+      - name: Stage APK asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "dist/EasyPass-${{ needs.verify.outputs.version }}-android-arm64.apk"
+          ls -l dist
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          path: dist/*.apk
+          if-no-files-found: error
+
   # ─── 汇总：SHA256SUMS.txt + GitHub Release ──────────────────────────────
   release:
     name: GitHub Release (SHA256SUMS + assets)
     # 汇总 job 也跑 ubuntu：它只用 `sha256sum` 与预装的 `gh` CLI 收集/校验产物，
     # 与"支持 Linux"无关（构建发生在 windows job 里）。
     runs-on: ubuntu-latest
-    needs: [verify, windows]
+    needs: [verify, windows, android]
     permissions:
       contents: write
     steps:
@@ -244,6 +388,13 @@ jobs:
           name: windows-installer
           path: incoming
 
+      # 两个作业的产物落在不同子目录，collect_artifacts.mjs 用显式路径分别指过去。
+      - name: Download Android APK
+        uses: actions/download-artifact@v8
+        with:
+          name: android-apk
+          path: incoming-android
+
       # 校验和与发布清单交给 installer/release/collect_artifacts.mjs —— 仓库里
       # 唯一一份 SHA256SUMS.txt 实现，本地发布走的也是它（见 installer/release/README.md），
       # 所以 CI 产物与手工发布的格式完全一致：
@@ -256,8 +407,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # 两个平台的产物都进来，且都用 --require 钉死：tag 一旦推了，缺任何一个都算失败，
+          # 不允许"只发了一半"的 Release 悄悄上线。
+          apk="incoming-android/EasyPass-${{ needs.verify.outputs.version }}-android-arm64.apk"
+          test -f "$apk"
           node installer/release/collect_artifacts.mjs \
             --installer "incoming/EasyPass-${{ needs.verify.outputs.version }}-windows-x64-setup.exe" \
+            --android-apk "$apk" \
+            --require windows-installer,android-apk \
             --skip extension
           out="dist/release/${{ needs.verify.outputs.version }}"
           ls -l "$out"

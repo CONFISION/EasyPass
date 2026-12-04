@@ -240,7 +240,10 @@ FAB 放在 body 的 Stack+Positioned（否则 floating SnackBar 会被抬高）�
 
 `.github/workflows/ci.yml`（push/PR）两个作业：**Windows** 跑 analyze + test + 扩展检查 + runner 语法；
 **Android**（ubuntu）真编一个 debug APK（Kotlin / manifest / 资源 / NDK 原生库，编译级验证）。
-`release.yml`（tag `v*`）构建 Windows 安装包并上传带 `SHA256SUMS.txt` 的 Release。
+`release.yml`（tag `v*`）四个作业：`verify`（tag ↔ 版本号）→ `windows`（安装包）+
+`android`（**签名 APK，arm64**；签名材料来自 4 个仓库 secret，缺了立即失败，产物再用
+`apksigner` 断言不是 debug 证书）→ `release`（两个产物都用 `--require` 钉死，
+缺一个就失败，上传 `SHA256SUMS.txt` + `release-manifest.json`）。
 **两个工作流的 `FLUTTER_VERSION` 必须相同且 ≥ 3.50**（AGP 9.1.1 不再提供 Flutter 3.47.x
 Gradle 插件用的内部类 `VersionUtilsKt`）。版本来自 `pubspec.yaml`。
 agent 交付前仍需本地跑：`flutter analyze --no-pub`、`flutter test --no-pub`、

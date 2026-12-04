@@ -202,10 +202,17 @@ jobs:
       - name: flutter pub get
         run: flutter pub get
 
+      # 只编 **arm64**（用户的决定）：
+      #   · 真机全是 arm64 —— arm64 是 2017 年以后所有 Android 手机的主 ABI，
+      #     armeabi-v7a 只对 32 位老机器有意义，x86_64 只在模拟器上有用；
+      #   · 三个 ABI 每个都要过一遍 jni 的 CMake 原生库，2 核 runner 上纯浪费时间；
+      #   · 默认（不带 --target-platform）是"全 ABI 打进一个胖包"，这里显式收窄。
+      # 代价：这个 job 不再覆盖 v7a/x86_64 的编译路径，那两条路径只能靠发版前人工验一次。
+      #
       # GRADLE_USER_HOME 用运行器默认值：仓库里的 .gradle_home 是**本机**为了绕开
       # scoop 那份跨 Gradle 版本污染的缓存才引入的，CI 的运行器是干净的。
-      - name: flutter build apk --debug
-        run: flutter build apk --debug
+      - name: flutter build apk --debug (arm64 only)
+        run: flutter build apk --debug --target-platform android-arm64
 
       - name: Verify APK
         shell: bash
@@ -214,12 +221,19 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-debug.apk
           test -f "$apk"
           ls -l "$apk"
+          # 断言这个包确实只打包了 arm64：少于 2 个 ABI 目录才说明 --target-platform 生效了。
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/'
+          if unzip -l "$apk" | grep -Eq 'lib/(armeabi-v7a|x86|x86_64)/'; then
+            echo "::error::APK 里出现了非 arm64 的 ABI，--target-platform android-arm64 没生效"
+            exit 1
+          fi
+          echo "ABI: arm64-v8a only"
 
       # 归档给真机侧载用（这不是发布产物）。
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: easypass-debug-apk
+          name: easypass-debug-apk-arm64
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7

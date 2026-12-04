@@ -17,6 +17,7 @@
 //   --dry-run            预检，不写任何文件
 //   --strict             --dry-run 时也把"缺产物"当错误（CI 预检用）
 //   --installer <path>   Windows 安装包（默认 build/installer/EasypassSetup.exe）
+//   --android-apk <path> Android APK（默认 build/app/outputs/flutter-apk/app-release.apk）
 //   --extension <path>   扩展商店包（默认 dist/easypass-extension-<version>.zip）
 //   --extra <path>       额外产物，可重复（例如将来的便携包 / .deb）
 //   --out-dir <path>     输出目录（默认 dist/release/<version>）
@@ -51,10 +52,10 @@ import { die, formatBytes, isInside, log, parseArgs, readVersion, repoRoot, same
 const HELP = `EasyPass 发布产物收集（SHA256SUMS.txt + release-manifest.json）
   node installer/release/collect_artifacts.mjs --dry-run          预检，不写文件
   node installer/release/collect_artifacts.mjs                    收集 → dist/release/<version>/
-  --installer <path>  --extension <path>  --extra <path>（可重复）
+  --installer <path>  --android-apk <path>  --extension <path>  --extra <path>（可重复）
   --out-dir <path>    --skip <key>  --require <key>    --strict  --dry-run  --help
-  产物名（--skip / --require 用）：windows-installer / extension-zip
-  别名：windows / installer / exe / extension / ext / zip`;
+  产物名（--skip / --require 用）：windows-installer / android-apk / extension-zip
+  别名：windows / installer / exe / android / apk / extension / ext / zip`;
 
 // ─── 0. 参数、版本号、输出目录 ─────────────────────────────────
 const { flags, values, multi } = parseArgs(process.argv.slice(2), {
@@ -62,6 +63,7 @@ const { flags, values, multi } = parseArgs(process.argv.slice(2), {
   strict: 'bool',
   help: 'bool',
   installer: 'value',
+  'android-apk': 'value',
   extension: 'value',
   extra: 'list',
   'out-dir': 'value',
@@ -96,6 +98,21 @@ const ARTIFACTS = [
     // installer/easypass_setup.iss: OutputDir=..\\build\\installer, OutputBaseFilename=EasypassSetup
     defaultPath: () => 'build/installer/EasypassSetup.exe',
     producedBy: 'flutter build windows && "C:\\Program Files\\Inno Setup 7\\ISCC.exe" installer\\easypass_setup.iss',
+  },
+  {
+    key: 'android-apk',
+    aliases: ['android', 'apk'],
+    label: 'Android APK（arm64，正式签名）',
+    platform: 'android',
+    // 默认**不要求**存在：主分支的 Android 端尚未发版，且 release APK 需要签名材料
+    // （android/key.properties + keystore），不是谁 clone 下来都能编。
+    // 发 Android 时用 --require android-apk 或显式 --android-apk 把它升级为必需。
+    required: false,
+    flag: 'android-apk',
+    // flutter build apk --release --target-platform android-arm64 的单 APK 输出名；
+    // 如果哪天改成 --split-per-abi，这里是 app-arm64-v8a-release.apk。
+    defaultPath: () => 'build/app/outputs/flutter-apk/app-release.apk',
+    producedBy: 'flutter build apk --release --target-platform android-arm64（需要 android/key.properties）',
   },
   {
     key: 'extension-zip',

@@ -67,6 +67,9 @@ Android 版**没有核心服务进程**：`easypass_core` 是为桌面设计的�
 - **构建**：`android/`（Gradle 9.3.1 + AGP 9.1.1 + Kotlin 2.4.0，compileSdk 36，minSdk 24）；
   构建环境要求见 `AGENTS.md` 的安卓构建说明、签名流程见 `android/key.properties.example`
   与 `tool/build_android.ps1`（缺 `key.properties` 时 release 构建 fail fast）。
+  CI 的 `ci.yml` 会在每个 push 上编一个 **debug APK（仅 arm64）**；`release.yml` 在 tag 上
+  编 **签名 release APK（仅 arm64）**，签名材料来自仓库 secrets。**arm64 是唯一的发布目标**：
+  armeabi-v7a 只服务 32 位老机型，x86_64 只在模拟器上有用。
 
 ---
 

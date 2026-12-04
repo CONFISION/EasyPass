@@ -85,7 +85,7 @@ if (manifest.version !== version) {
 }
 
 // ─── 1. 渲染"产物与校验和"区块 ────────────────────────────────
-const platformLabel = (p) => ({ windows: 'Windows', linux: 'Linux', any: '通用' })[p] || p || '通用';
+const platformLabel = (p) => ({ windows: 'Windows', android: 'Android', linux: 'Linux', any: '通用' })[p] || p || '通用';
 // Markdown 表格里 `|` 必须转义，否则一个奇怪的文件名就能把表格撕成两半。
 const cell = (s) => String(s).replace(/\|/g, '\\|');
 const totalBytes = manifest.totalBytes || list.reduce((n, a) => n + (a.bytes || 0), 0);

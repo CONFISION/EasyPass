@@ -8,7 +8,7 @@
 | 文件 | 触发 | 做什么 |
 | --- | --- | --- |
 | `ci.yml` | push 到 `master`、任何 `pull_request` | **两个作业**：Windows 上跑 analyze / test / 扩展静态检查 + 三个 jsdom 冒烟 / `tool/ui_probe` 脚本语法 / runner 语法检查；Linux 上真编一个 **debug APK**（Kotlin / manifest / 资源 / jni 原生库） |
-| `release.yml` | 推送 `v*` 形式的 tag（如 `v3.0.0`） | Windows 装包，汇总 `SHA256SUMS.txt` 并创建 GitHub Release |
+| `release.yml` | 推送 `v*` 形式的 tag（如 `v3.0.0`） | Windows 安装包 + **Android 签名 APK（arm64）**，汇总 `SHA256SUMS.txt` 并创建 GitHub Release |
 
 两个文件的注释都是中文；`name:`（Actions 界面里显示的步骤名）保持英文，便于在
 GitHub 网页上扫读。改动工作流后建议本地跑一次 `actionlint`（见文末）。
@@ -56,8 +56,13 @@ AndroidManifest 合并、资源打包、以及 jni 插件那把 CMake 原生库*
 
 几个关键约束：
 
+- **只编 arm64**（用户的决定）：真机全是 arm64，armeabi-v7a 只对 32 位老机器有意义、x86_64 只在
+  模拟器上有用；三个 ABI 每个都要过一遍 jni 的 CMake 原生库，2 核 runner 上纯属浪费。
+  代价是**不再覆盖 v7a / x86_64 的编译路径**，发版前若要支持老机型需人工验一次。
+  步骤末尾有断言：APK 里只允许出现 `lib/arm64-v8a/`，出现别的 ABI 就失败。
 - **只编 debug**。release 需要 `android/key.properties`，缺了会按设计 fail fast（防止发布流水线
-  把 debug 证书的包当正式产物）。CI 不持有签名材料，也不该绕过这个闸。
+  把 debug 证书的包当正式产物）。CI 不持有签名材料，也不该绕过这个闸；签名的 release APK
+  由 `release.yml` 的 `android` 任务负责（见下文）。
 - **不用仓库里的 `.gradle_home`**。那是本机为了绕开 scoop 那份跨 Gradle 版本污染的缓存才
   引入的（见 AGENTS.md 的安卓构建三坑）；CI 的运行器是干净的，用默认 `GRADLE_USER_HOME`。
 - **gradlew / gradle-wrapper.jar 不入库**（`android/.gitignore` 里忽略），Flutter 会在必要时
@@ -145,13 +150,29 @@ tag 里的版本（如 `v3.1.0` 的 `3.1.0`）必须与 `pubspec.yaml` 的 `vers
 | 任务 | runner | 产出 |
 | --- | --- | --- |
 | `verify` | ubuntu-latest | 校验 tag ↔ `pubspec.yaml`，再跑 `check_extension.mjs`（四处版本号契约） |
-| `windows` | windows-latest | `flutter build windows` → `tool/build_core.ps1` → ISCC → `EasyPass-<版本>-windows-x64-setup.exe` |
-
-| `release` | ubuntu-latest | 下载 Windows artifact、跑 `installer/release/collect_artifacts.mjs`、创建/更新 GitHub Release |
+| `windows` | windows-latest | `flutter build windows`（含核心 POST_BUILD）→ ISCC → `EasyPass-<版本>-windows-x64-setup.exe` |
+| `android` | ubuntu-latest | `flutter build apk --release --target-platform android-arm64` → `EasyPass-<版本>-android-arm64.apk` |
+| `release` | ubuntu-latest | 下载两个 artifact、跑 `installer/release/collect_artifacts.mjs`、创建/更新 GitHub Release |
 
 产物名带版本号是为了发布页上好认。Release 里的资产是：`EasyPass-<版本>-windows-x64-setup.exe`
 （安装包本体仍是 `build\installer\EasypassSetup.exe`，只是上传前改了名）、
-`SHA256SUMS.txt` 以及 `release-manifest.json`。
+`EasyPass-<版本>-android-arm64.apk`、`SHA256SUMS.txt` 以及 `release-manifest.json`。
+两个产物都用 `--require` 钉死 —— 缺任何一个，`release` 任务直接失败，不会发出"半个版本"。
+
+### Android 发布任务的签名材料
+
+APK 必须用**正式证书**签名，而 keystore 永远不入库。CI 从仓库 secrets 读：
+
+| Secret | 内容 |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | keystore 文件的 base64（`certutil -encode` 或 `base64 -w0` 的单行结果） |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore 密码（`keytool -storepass`） |
+| `ANDROID_KEY_ALIAS` | 发布 key 别名（`keytool -alias`，模板里是 `upload`） |
+| `ANDROID_KEY_PASSWORD` | 该 key 的密码（`keytool -keypass`） |
+
+作业开头就先断言四个 secret 都在，缺了**立即失败**（不是警告）—— `android/app/build.gradle.kts`
+里那道 fail fast 本来就是为了不让"debug 证书的包"混进正式发布，CI 不该绕过它。
+构建完成后还有一道 `apksigner verify --print-certs`，断言证书**不是** `CN=Android Debug`。
 
 ### 核心服务
 
